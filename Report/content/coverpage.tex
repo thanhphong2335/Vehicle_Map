@@ -1,0 +1,80 @@
+\begin{titlepage}
+\linespread{1.08}\selectfont
+\begin{tikzpicture}[remember picture, overlay, inner sep=0, outer sep=0]
+    \draw[bkblue, line width=4pt]
+        ([xshift=-1.5cm, yshift=-2cm]current page.north east) coordinate (A) --
+        ([xshift=1.5cm,  yshift=-2cm]current page.north west) coordinate (B) --
+        ([xshift=1.5cm,  yshift=2cm]current page.south west)  coordinate (C) --
+        ([xshift=-1.5cm, yshift=2cm]current page.south east)  coordinate (D) -- cycle;
+
+    \draw
+        ([yshift=0.5cm,  xshift=-0.5cm]A) -- ([yshift=0.5cm,  xshift=0.5cm]B) --
+        ([yshift=-0.5cm, xshift=0.5cm]B)  -- ([yshift=-0.5cm, xshift=-0.5cm]B) --
+        ([yshift=0.5cm,  xshift=-0.5cm]C) -- ([yshift=0.5cm,  xshift=0.5cm]C) --
+        ([yshift=-0.5cm, xshift=0.5cm]C)  -- ([yshift=-0.5cm, xshift=-0.5cm]D) --
+        ([yshift=0.5cm,  xshift=-0.5cm]D) -- ([yshift=0.5cm,  xshift=0.5cm]D) --
+        ([yshift=-0.5cm, xshift=0.5cm]A)  -- ([yshift=-0.5cm, xshift=-0.5cm]A) --
+        ([yshift=0.5cm,  xshift=-0.5cm]A);
+
+    \draw
+        ([yshift=-0.3cm, xshift=0.3cm]A)  -- ([yshift=-0.3cm, xshift=-0.3cm]B) --
+        ([yshift=0.3cm,  xshift=-0.3cm]B) -- ([yshift=0.3cm,  xshift=0.3cm]B) --
+        ([yshift=-0.3cm, xshift=0.3cm]C)  -- ([yshift=-0.3cm, xshift=-0.3cm]C) --
+        ([yshift=0.3cm,  xshift=-0.3cm]C) -- ([yshift=0.3cm,  xshift=0.3cm]D) --
+        ([yshift=-0.3cm, xshift=0.3cm]D)  -- ([yshift=-0.3cm, xshift=-0.3cm]D) --
+        ([yshift=0.3cm,  xshift=-0.3cm]A) -- ([yshift=0.3cm,  xshift=0.3cm]A) --
+        ([yshift=-0.3cm, xshift=0.3cm]A);
+\end{tikzpicture}
+
+\centering
+\vspace*{-0.5cm}
+{\fontsize{12pt}{15pt}\selectfont
+\textbf{ĐẠI HỌC QUỐC GIA THÀNH PHỐ HỒ CHÍ MINH}\\[4pt]
+\textbf{TRƯỜNG ĐẠI HỌC BÁCH KHOA}\\[4pt]
+\textbf{KHOA KHOA HỌC VÀ KỸ THUẬT MÁY TÍNH}\par}
+
+\vspace{0.25cm}
+\includegraphics[scale=0.175]{picture/logobk.png}\\[0.2cm]
+
+{\fontsize{15pt}{19pt}\selectfont
+\textbf{HỆ THỐNG NHÚNG (CO3053)}\par}
+
+\vspace{7pt}
+\hrule
+\vspace{7pt}
+
+{\fontsize{14pt}{18pt}\selectfont\textbf{Báo cáo bài tập lớn}\par}
+\vspace{4pt}
+{\fontsize{15pt}{19pt}\selectfont\textbf{MotoMap S3: Hệ thống dẫn đường độc lập\\và cảnh báo té ngã thông minh trên ESP32-S3 N16R8}\par}
+\vspace{4pt}
+{\fontsize{12pt}{16pt}\selectfont Kiến trúc FreeRTOS đa nhân, Bản đồ Heading-Up trong PSRAM và Cứu hộ SOS\par}
+
+\vspace{7pt}
+\hrule
+
+\vspace{\stretch{1}}
+{\fontsize{12pt}{16pt}\selectfont
+\textbf{Giảng viên hướng dẫn:} TS. Nguyễn Hoà Hưng\\[4pt]
+\textit{Học kỳ: HK261}\par}
+
+\vspace{0.4cm}
+{\small
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{|C{1.0cm}|C{5.2cm}|C{2.4cm}|Z|}
+\hline
+\textbf{STT} & \textbf{Họ và tên} & \textbf{MSSV} & \textbf{Email \texttt{@hcmut.edu.vn}} \\
+\hline
+1 & Hà Trọng Sơn & 2312958 & -- \\
+\hline
+2 & Tào Nguyễn Tâm Phúc & 2312716 & -- \\
+\hline
+3 & Lê Thanh Phong & 2312618 & -- \\
+\hline
+4 & Nguyễn Hoàng Minh Phú & 2312655 & -- \\
+\hline
+\end{tabularx}\par}
+
+\vspace{\stretch{1.1}}
+{\fontsize{12pt}{15pt}\selectfont\textit{Thành phố Hồ Chí Minh, tháng 11 năm 2026}\par}
+\vspace*{1.4cm}
+\end{titlepage}

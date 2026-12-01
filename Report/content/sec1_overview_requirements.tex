@@ -1,0 +1,79 @@
+\section{Tổng quan dự án và đặc tả yêu cầu}
+
+\subsection{Bối cảnh và mục tiêu bài toán}
+
+Khi di chuyển bằng xe máy tại đô thị Việt Nam, việc gắn trực tiếp điện thoại thông minh lên ghi-đông để xem bản đồ dẫn đường tiềm ẩn nhiều hạn chế: thiết bị nhanh quá nhiệt dưới ánh nắng, tiêu hao pin nhanh, rung động liên tục làm hỏng cụm chống rung quang học (OIS) của camera, và gây mất an toàn khi người lái phải thao tác trên màn hình cảm ứng nhỏ. Đồng thời, trong tình huống xảy ra va chạm hoặc té ngã đơn độc trên cung đường vắng hoặc ban đêm, người gặp nạn thường không thể tự gọi trợ giúp kịp thời.
+
+\textbf{MotoMap S3} được thiết kế như một thiết bị nhúng chuyên dụng gắn trên xe máy, giải quyết đồng thời hai bài toán:
+\begin{enumerate}
+    \item \textbf{Dẫn đường độc lập theo hướng xe (Heading-Up Navigation):} Tự thu nhận vị trí GPS qua module NEO-6M, tính lộ trình qua dịch vụ OSRM, tải trước các mảnh bản đồ (tile PNG) và xoay bản đồ mượt mà theo hướng xe di chuyển trên màn hình IPS ST7789 ($320\times 240$), hỗ trợ chuyển đổi 3 mức thu phóng bằng nút nhấn vật lý mà không cần bật sáng màn hình điện thoại liên tục.
+    \item \textbf{Giám sát an toàn và cứu hộ tự động (CPS Safety Loop):} Đo gia tốc và vận tốc góc 6 trục từ cảm biến IMU MPU-6050 ở tần số $50\,\text{Hz}$, phát hiện trạng thái xe ngã đổ bất thường, mở màn hình đếm ngược \textbf{SOS 30 giây} (cho phép giữ nút nhấn $3\,\text{s}$ để hủy nếu báo giả) và gửi tọa độ GPS kèm liên kết Google Maps tới người thân qua \textbf{Zalo Bot} thông qua kiến trúc serverless Cloudflare Worker + Vercel Relay.
+\end{enumerate}
+
+\subsection{Góc nhìn hệ thống thực-ảo (cyber-physical system)}
+
+Theo mô hình hệ thống thực-ảo (CPS) trong học phần Hệ thống Nhúng (CO3053), MotoMap S3 kết hợp thế giới vật lý và phần mềm điều khiển theo vòng khép kín \textit{Sense $\rightarrow$ Estimate $\rightarrow$ Decide $\rightarrow$ Act}:
+\begin{itemize}
+    \item \textbf{Thành phần vật lý \& cảm biến (Sense):} Trạng thái chuyển động của xe được thu thập liên tục qua cảm biến 6 trục MPU-6050 ($50\,\text{Hz}$, giao tiếp I2C) và bộ thu vệ tinh GPS NEO-6M ($1\,\text{Hz}$, giao tiếp UART1), cùng nút nhấn vật lý (\texttt{GPIO 14}).
+    \item \textbf{Ước lượng trạng thái (Estimate):} Bộ lọc bù (\texttt{ComplementaryAngleFilter}, $\alpha = 0.98$) hợp nhất con quay hồi chuyển và gia tốc kế để ước lượng góc nghiêng Roll/Pitch ổn định trước rung động động cơ; thuật toán \texttt{NavMath} giải mã Polyline6 và chiếu vị trí xe lên đoạn đường gần nhất.
+    \item \textbf{Quyết định điều khiển (Decide):} Máy trạng thái mở rộng \texttt{FallDetectorFsm} kết hợp bộ đếm ngược SOS 30 giây quyết định phát sinh cảnh báo tai nạn; \texttt{RouteManager} điều phối 7 trạng thái dẫn đường và tự động tìm đường lại khi lệch tuyến.
+    \item \textbf{Chấp hành \& giao tiếp người-máy (Act):} Màn hình màu ST7789 hiển thị bản đồ xoay Heading-Up hoặc cảnh báo SOS toàn màn hình, và kênh HTTPS gửi tin nhắn cứu hộ qua Zalo.
+    \item \textbf{Bóng số giám sát (digital shadow):} Web Dashboard cục bộ phục vụ từ LittleFS cho phép người dùng và nhà phát triển quan sát trạng thái GPS, góc nghiêng IMU thời gian thực, dung lượng bộ nhớ và nạp OTA không dây.
+\end{itemize}
+
+\subsection{Đặc tả yêu cầu chức năng và phi chức năng}
+
+\subsubsection{Yêu cầu chức năng (Functional Requirements)}
+\begin{itemize}
+    \item \textbf{FR-01 (Định vị \& định tuyến):} Thu thập tọa độ GPS NMEA từ NEO-6M, truy vấn tuyến đường qua OSRM (có 2 máy chủ dự phòng), tự động chuyển bước rẽ ($\le 30\,\text{m}$), báo đến đích ($\le 25\,\text{m}$) và tự động tìm lại đường khi lệch tuyến ($> 60\,\text{m}$ trong 3 fix liên tiếp).
+    \item \textbf{FR-02 (Bản đồ Heading-Up \& zoom động):} Hiển thị bản đồ full-screen xoay theo hướng xe di chuyển, thanh trạng thái đáy (cự ly còn lại, ETA, tốc độ, nhãn zoom), hỗ trợ nhấn đơn nút \texttt{GPIO 14} để chuyển đổi 3 mức zoom (Z17 Gần / Z16 Vừa / Z15 Xa) và tải trước tile dọc lộ trình về LittleFS để dùng offline.
+    \item \textbf{FR-03 (Phát hiện té ngã \& đếm ngược SOS):} Xác nhận té ngã khi $|\text{roll}| > 45^\circ$ hoặc $|\text{pitch}| > 45^\circ$ duy trì liên tục $\ge 5\,\text{s}$; mở màn hình đếm ngược SOS 30 giây trên LCD; hỗ trợ giữ nút \texttt{GPIO 14} $\ge 3\,\text{s}$ hoặc bấm nút trên web để hủy; hết 30 s tự động gửi SOS kèm vị trí GPS qua Zalo Bot.
+    \item \textbf{FR-04 (Web Portal cục bộ):} Cung cấp giao diện web cấu hình Wi-Fi hotspot, tìm kiếm địa chỉ đa API (Mapbox, LocationIQ, OSM Nominatim), tải bản đồ offline, trình phát ảnh/animation và chế độ nhà phát triển (giám sát IMU, cấu hình gateway, Web OTA).
+    \item \textbf{FR-05 (Hiển thị trạng thái kết nối):} Hiển thị mã QR động trên màn hình khi ESP32 kết nối Wi-Fi Station để người dùng quét và truy cập nhanh Web Portal.
+\end{itemize}
+
+\subsubsection{Yêu cầu phi chức năng (Non-Functional Requirements)}
+\begin{itemize}
+    \item \textbf{NFR-01 (Hiệu năng thời gian thực):} Chu kỳ lấy mẫu IMU ổn định $50\,\text{Hz}$ ($20\,\text{ms}$) thỏa chuẩn Nyquist với DLPF $\approx 20\,\text{Hz}$; tốc độ dựng khung hình bản đồ đạt tới $20\,\text{FPS}$ ($50\,\text{ms}$) không xé hình nhờ double-buffering trong PSRAM.
+    \item \textbf{NFR-02 (Độ tin cậy \& chống treo):} Cách ly tác vụ mạng/TLS khỏi luồng hiển thị; bảo vệ bởi Task Watchdog Timer $10\,\text{s}$; có cơ chế phục hồi bus I2C (9 xung SCL + STOP) và khôi phục lộ trình khi reset do lỗi nguồn/WDT.
+    \item \textbf{NFR-03 (An toàn cập nhật OTA):} Sử dụng phân vùng dual-bank (\texttt{app0}/\texttt{app1}) có kiểm chứng khởi động \texttt{confirmOtaBootValid()} để tự động rollback nếu firmware mới bị treo.
+\end{itemize}
+
+\subsection{Ma trận truy vết yêu cầu theo mô hình V-Model}
+
+\begin{table}[H]
+\centering
+\caption{Ma trận truy vết yêu cầu hệ thống MotoMap S3 (Traceability Matrix)}
+\label{tab:traceability}
+\footnotesize
+\renewcommand{\arraystretch}{1.18}
+\begin{tabularx}{\textwidth}{|C{1.4cm}|Y|L{4.2cm}|L{3.9cm}|}
+\hline
+\textbf{Mã YC} & \textbf{Nội dung yêu cầu} & \textbf{Thành phần thiết kế} & \textbf{Kiểm chứng (V-Model)} \\
+\hline
+\texttt{REQ-01} & Lấy mẫu IMU MPU-6050 ở chu kỳ $20\,\text{ms}$ ($50\,\text{Hz}$) và tự phục hồi khi kẹt bus I2C. & \texttt{ImuManager} (\texttt{ImuTask}, Core 0, Prio 3) + \texttt{recoverI2cBus()} & Kiểm thử SIL bộ lọc bù; kiểm tra cấu hình DLPF $20\,\text{Hz}$ \& WDT 10 s. \\
+\hline
+\texttt{REQ-02} & Phát hiện té ngã ($> 45^\circ$ giữ $\ge 5\,\text{s}$), đếm ngược SOS 30 s, giữ nút \texttt{GPIO 14} $3\,\text{s}$ để hủy. & \texttt{FallDetectorFsm} + \texttt{ButtonManager::isHeldFor()} + \texttt{showSosCountdown()} & Unit test Host SIL \texttt{test\_nav\_math} (transition coverage FSM) + kiểm tra trên mạch. \\
+\hline
+\texttt{REQ-03} & Gửi cảnh báo SOS GPS qua Zalo (vượt WAF 403). & \texttt{AlertManager} + Vercel/Cloudflare Worker & Kiểm thử endpoint \texttt{/api/alert-test} \& nhận tin nhắn thực tế trên Zalo. \\
+\hline
+\texttt{REQ-04} & Dựng bản đồ Heading-Up full-screen tới $20\,\text{FPS}$, hỗ trợ zoom động 15/16/17 và cache offline. & \texttt{NavigationMapManager} (PSRAM double-buffer + cache 24 tile + LittleFS) & Kiểm chứng bộ nhớ PSRAM, giới hạn 4 Flash check/tick \& \texttt{cycleZoom()}. \\
+\hline
+\texttt{REQ-05} & Đọc GPS NMEA, khớp tuyến OSRM, chuyển bước ($\le 30\,\text{m}$), tự reroute ($> 60\,\text{m} \times 3$ fix). & \texttt{GpsManager} + \texttt{RouteManager} (Prio 1, PSRAM buffer) + \texttt{NavMath} & Unit test Host SIL (\texttt{decodePolyline6}, \texttt{pointToSegmentMeters}, Haversine). \\
+\hline
+\texttt{REQ-06} & Cấu hình qua Web Portal song song AP+STA, Captive DNS, QR động và dual-bank OTA chống brick. & \texttt{ConnectionManager} (\texttt{WebOtaTask}) + dual-bank OTA + rollback & Build \texttt{firmware.bin}, \texttt{littlefs.bin}, kiểm tra \texttt{confirmOtaBootValid()}. \\
+\hline
+\texttt{REQ-07} & Không treo WDT hoặc xung đột tài nguyên khi truyền Web UI, tải tile hoặc nạp animation lớn. & \texttt{SyncGuards} (\texttt{FsLock}, \texttt{NetTlsGate}, \texttt{OtaGuard}, \texttt{UiActionQueue}) & Tách TCP stream khỏi \texttt{FsLock}, atomic PNG upload, WDT reset trong vòng lặp. \\
+\hline
+\end{tabularx}
+\end{table}
+
+\subsection{Đề xuất cấu hình phần cứng từ yêu cầu hệ thống}
+
+Từ các yêu cầu chức năng và phi chức năng ở trên, hệ thống đề xuất cấu hình phần cứng tương ứng như sau:
+\begin{itemize}
+    \item \textbf{Vi điều khiển trung tâm ESP32-S3 DevKitC-1 N16R8:} Đáp ứng bài toán đa nhiệm thời gian thực nhờ CPU 2 nhân Xtensa LX7 ($240\,\text{MHz}$) tách biệt luồng hiển thị với luồng cảm biến/mạng, tích hợp Wi-Fi \texttt{AP\_STA} phục vụ Web Portal và kết nối cloud.
+    \item \textbf{Bộ nhớ 8 MB Octal-SPI PSRAM:} Đáp ứng yêu cầu dựng bản đồ Heading-Up $20\,\text{FPS}$ không chớp nháy thông qua bộ đệm kép ($400\times 400$ và $320\times 240$), đồng thời chứa bộ nhớ đệm 24 tile bản đồ và animation cache.
+    \item \textbf{Bộ nhớ 16 MB Quad-SPI Flash:} Đáp ứng yêu cầu lưu trữ bản đồ offline, giao diện Web Portal SPA và media trên LittleFS ($\approx 6.69\,\text{MB}$) cùng cơ chế cập nhật dual-bank OTA ($4.5\,\text{MB} \times 2$) chống brick.
+    \item \textbf{Khối cảm biến, hiển thị và điều khiển ngoại vi:} Module định vị \textbf{GPS NEO-6M} (UART1, $9600\,\text{bps}$) phục vụ dẫn đường; cảm biến 6 trục \textbf{IMU MPU-6050} (I2C, $50\,\text{Hz}$) phục vụ phát hiện té ngã; màn hình màu \textbf{ST7789 IPS} ($320\times 240$, SPI2 DMA $50\,\text{MHz}$) hiển thị bản đồ và SOS; và \textbf{nút nhấn rời} (\texttt{GPIO 14}) để đổi mức zoom hoặc giữ $3\,\text{s}$ hủy SOS.
+\end{itemize}

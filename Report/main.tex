@@ -1,0 +1,114 @@
+\documentclass[12pt, a4paper]{article}
+
+\usepackage[utf8]{vietnam}
+\usepackage{amsmath, amssymb, amsfonts, textcomp}
+\usepackage{array, multicol, multirow, tabularx, booktabs}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{adjustbox}
+\usepackage{indentfirst}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows, arrows.meta, positioning, fit, backgrounds, calc}
+\usepackage[left=2.2cm, right=2.0cm, top=2.8cm, bottom=2.5cm]{geometry}
+\usepackage{scrextend}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+\usepackage{xurl}
+\usepackage[colorlinks = true,
+            linkcolor = black,
+            urlcolor  = blue!70!black,
+            citecolor = black,
+            anchorcolor = black]{hyperref}
+
+\linespread{1.25}
+\emergencystretch=2em
+\setlength{\parskip}{5pt}
+\setlist[enumerate]{leftmargin=*, itemsep=3pt, parsep=2pt}
+\setlist[itemize]{leftmargin=*, itemsep=3pt, parsep=2pt}
+
+\definecolor{light-gray}{gray}{0.95}
+\definecolor{bkblue}{RGB}{0, 51, 128}
+\definecolor{bkaccent}{RGB}{15, 118, 110}
+\definecolor{bkwarn}{RGB}{180, 83, 9}
+\definecolor{bkred}{RGB}{185, 28, 28}
+
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{Z}{>{\centering\arraybackslash}X}
+
+\captionsetup{
+    font=small,
+    labelfont=bf,
+    labelsep=colon,
+    justification=centering,
+}
+
+\setlength{\headheight}{46pt}
+\setlength{\headsep}{14pt}
+\setlength{\footskip}{26pt}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.4pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{%
+    \linespread{1.05}\selectfont
+    \begin{tabular}{@{}rl@{}}
+        \begin{picture}(15,15)(0,0)
+            \put(0,-8){\includegraphics[width=8.7mm, height=8.7mm]{picture/logobk.png}}
+        \end{picture} &
+        \begin{tabular}{@{}l@{}}
+            \ttfamily ĐẠI HỌC BÁCH KHOA - ĐHQG HCM \\[-0.6ex]
+            \ttfamily KHOA KHOA HỌC VÀ KỸ THUẬT MÁY TÍNH
+        \end{tabular}
+    \end{tabular}%
+}
+\fancyfoot[L]{\footnotesize\ttfamily Bài tập lớn - Hệ thống Nhúng (CO3053) - HK261}
+\fancyfoot[R]{\footnotesize\ttfamily Trang \thepage/\pageref*{LastPage}}
+
+\hypersetup{
+    pdftitle={MotoMap S3 - He thong Dan duong Doc lap va Canh bao Te nga tren ESP32-S3},
+    pdfauthor={CO3053 - Embedded Systems}
+}
+
+% Khung chen anh demo thong minh: tu dong chen anh neu ton tai, nguoc lai hien khung placeholder
+\newcommand{\demoimagebox}[3]{%
+    \IfFileExists{#1}{%
+        \includegraphics[width=0.95\linewidth,height=5.0cm,keepaspectratio]{#1}%
+    }{%
+        \begin{tikzpicture}
+            \draw[dashed, thick, bkblue!60, rounded corners=4pt, fill=light-gray] (0,0) rectangle (12.2,4.4);
+            \node[align=center, text width=11.0cm, font=\small] at (6.1,2.2) {%
+                \textbf{[Khung ảnh minh họa: #2]}\\[6pt]
+                \footnotesize Đường dẫn tệp quy ước: \texttt{\detokenize{#1}}\\
+                \footnotesize \textit{Gợi ý nội dung: #3}%
+            };
+        \end{tikzpicture}%
+    }%
+}
+
+\begin{document}
+
+\hypersetup{pageanchor=false}
+\input{content/coverpage}
+\hypersetup{pageanchor=true}
+
+\pagenumbering{arabic}
+\setcounter{page}{1}
+\tableofcontents
+\newpage
+
+\input{content/sec1_overview_requirements}
+\input{content/sec2_hardware_architecture}
+\input{content/sec3_software_rtos_fsm}
+\input{content/sec4_algorithms_pipeline}
+\input{content/sec5_web_cloud_ota}
+\input{content/sec6_implementation_evaluation}
+
+\end{document}

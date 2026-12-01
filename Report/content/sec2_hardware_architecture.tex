@@ -1,0 +1,136 @@
+\section{Kiến trúc phần cứng, giao tiếp ngoại vi và phân hoạch bộ nhớ}
+
+\subsection{Sơ đồ khối phần cứng (Hardware-in-the-Loop)}
+
+Hệ thống sử dụng module \textbf{ESP32-S3 DevKitC-1 N16R8} (CPU Xtensa LX7 lõi kép $240\,\text{MHz}$, $16\,\text{MB}$ Quad-SPI Flash, $8\,\text{MB}$ Octal-SPI PSRAM). Sơ đồ kết nối giữa khối cảm biến đầu vào, bộ xử lý trung tâm, thiết bị hiển thị và kết nối mạng được minh họa tại Hình~\ref{fig:hw_block}.
+
+\begin{figure}[H]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[
+    font=\footnotesize,
+    >=Stealth,
+    blk/.style={draw=bkblue, thick, rounded corners=3pt, fill=blue!4, align=center, minimum height=1.25cm, text width=3.9cm},
+    mcu/.style={draw=bkaccent, very thick, rounded corners=4pt, fill=teal!6, align=center, minimum height=4.1cm, text width=4.8cm},
+    outblk/.style={draw=bkwarn, thick, rounded corners=3pt, fill=orange!5, align=center, minimum height=1.25cm, text width=4.1cm},
+    arrow/.style={->, thick, draw=black!75},
+    biarrow/.style={<->, thick, draw=black!75}
+]
+    \node[blk] (gps) {\textbf{GPS NEO-6M}\\UART1 ($9600\,\text{bps}$)\\RX=GPIO17, TX=GPIO18};
+    \node[blk, below=0.55cm of gps] (imu) {\textbf{IMU MPU-6050}\\I2C ($100\,\text{kHz}$, 0x68/0x69)\\SDA=GPIO8, SCL=GPIO7};
+    \node[blk, below=0.55cm of imu] (btn) {\textbf{Nút nhấn rời}\\GPIO14 (\texttt{INPUT\_PULLUP})\\Nhấn đơn (Zoom) / Giữ 3 s (Hủy SOS)};
+
+    \node[mcu, right=1.1cm of imu] (esp) {\textbf{ESP32-S3 N16R8}\\\textbf{(Dual-Core 240 MHz)}\\[6pt]Core 0: IMU (50 Hz),\\Alert, Route, Web/OTA, tile\\[4pt]Core 1: LCD SPI2 DMA, GPS,\\SOS 30 s, Map 20 FPS\\[6pt]16 MB Flash (LittleFS + OTA)\\8 MB Octal PSRAM};
+
+    \node[outblk, right=1.1cm of gps, xshift=5.9cm, yshift=-0.4cm] (lcd) {\textbf{Màn hình ST7789 IPS}\\$320\times 240$ RGB565\\SPI2 $50\,\text{MHz}$ DMA};
+    \node[outblk, below=0.95cm of lcd] (net) {\textbf{Wi-Fi AP+STA \& Cloud}\\Portal \texttt{192.168.4.1}, OSRM,\\Google Tiles, Vercel/CF/Zalo};
+
+    \draw[arrow] (gps.east) -- ++(0.45,0) |- ([yshift=1.2cm]esp.west);
+    \draw[biarrow] (imu.east) -- (esp.west);
+    \draw[arrow] (btn.east) -- ++(0.45,0) |- ([yshift=-1.2cm]esp.west);
+
+    \draw[arrow] ([yshift=1.0cm]esp.east) -| ++(0.45,0) |- (lcd.west);
+    \draw[biarrow] ([yshift=-1.0cm]esp.east) -| ++(0.45,0) |- (net.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Sơ đồ khối phần cứng và giao tiếp ngoại vi của MotoMap S3}
+\label{fig:hw_block}
+\end{figure}
+
+\subsection{Phân bổ chân GPIO và chuẩn giao tiếp bus}
+
+Trên dòng ESP32-S3 N16R8 có bộ nhớ Octal PSRAM/Flash tích hợp nội bộ, các chân từ \textbf{GPIO 26 đến GPIO 37} được dành riêng cho giao tiếp bộ nhớ và tuyệt đối không được gán cho ngoại vi ngoài. Toàn bộ ánh xạ chân trong tệp \texttt{PinConfig.h} và \texttt{DisplayConfig.h} tuân thủ quy tắc cách ly xung đột này (Bảng~\ref{tab:gpio_map}).
+
+\begin{table}[H]
+\centering
+\caption{Bảng phân bổ chân GPIO và cấu hình giao tiếp phần cứng}
+\label{tab:gpio_map}
+\small
+\renewcommand{\arraystretch}{1.18}
+\begin{tabularx}{\textwidth}{|L{3.5cm}|C{2.4cm}|C{1.8cm}|Y|}
+\hline
+\textbf{Ngoại vi} & \textbf{Tín hiệu} & \textbf{GPIO} & \textbf{Cấu hình giao tiếp \& Chủ sở hữu} \\
+\hline
+\multirow{5}{=}{\textbf{ST7789 IPS} ($320\times 240$, \texttt{GMT020})} & \texttt{SCLK} & 13 & \multirow{5}{=}{\texttt{SPI2\_HOST} (FSPI), Mode 0, ghi $50\,\text{MHz}$, DMA tự động (\texttt{SPI\_DMA\_CH\_AUTO}), 16-bit RGB565, \texttt{BL=-1} (nối VCC). \textbf{Độc quyền Core 1.}} \\
+ & \texttt{MOSI} & 12 & \\
+ & \texttt{RST} & 11 & \\
+ & \texttt{DC} & 10 & \\
+ & \texttt{CS} & 9 & \\
+\hline
+\textbf{GPS NEO-6M} & \texttt{RX} / \texttt{TX} & 17 / 18 & \texttt{HardwareSerial(1)} bất đồng bộ (UART1), $9600\,\text{baud}$, \texttt{SERIAL\_8N1}. \textbf{Độc quyền Core 1.} \\
+\hline
+\textbf{IMU MPU-6050} & \texttt{SDA} / \texttt{SCL} & 8 / 7 & I2C đồng bộ $100\,\text{kHz}$, tự dò \texttt{0x68/0x69}, phục hồi bus 9 xung SCL. \textbf{Độc quyền Core 0.} \\
+\hline
+\textbf{Nút nhấn rời} & \texttt{PIN 1} & 14 & \texttt{INPUT\_PULLUP}, tích cực mức LOW (nối GND), chống dội $25\,\text{ms}$, hỗ trợ \texttt{wasPressed()} \& \texttt{isHeldFor(3000)}. \\
+\hline
+\end{tabularx}
+\end{table}
+
+Đặc điểm kỹ thuật khi lựa chọn và triển khai từng chuẩn giao tiếp:
+\begin{itemize}
+    \item \textbf{UART1 (Asynchronous):} Phù hợp với luồng bản tin NMEA tốc độ thấp ($9600\,\text{bps}$) từ GPS NEO-6M mà không cần dây xung nhịp riêng. Core 1 đọc theo từng lô 64 byte trước khi lấy mutex để giảm thiểu thời gian khóa.
+    \item \textbf{I2C (Synchronous, Open-Drain):} Chỉ cần 2 dây (\texttt{SDA}/\texttt{SCL}) cho cảm biến MPU-6050. Để khắc phục lỗi treo bus I2C thường gặp khi sụt áp trên xe máy, hàm \texttt{recoverI2cBus()} gọi \texttt{Wire.end()}, kiểm tra đường SDA và phát tối đa 9 xung clock SCL kèm điều kiện STOP trước khi khởi tạo lại \texttt{Wire}.
+    \item \textbf{SPI2 + DMA (Synchronous High-Speed):} Đẩy khung hình $320\times 240$ ($150\,\text{KB}$) ở xung nhịp $50\,\text{MHz}$ qua bộ điều khiển DMA giúp CPU Core 1 không bị nghẽn khi sao chép từng pixel.
+\end{itemize}
+
+\subsection{Phân cấp bộ nhớ: Internal SRAM, Octal PSRAM và Flash 16 MB}
+
+Để giải quyết bài toán ``Memory Wall'' và tối ưu băng thông đồ họa trên vi điều khiển nhúng, hệ thống phân tách rõ vai trò của 3 tầng bộ nhớ:
+
+\begin{enumerate}
+    \item \textbf{Internal SRAM ($\approx 320\,\text{KB}$):} Dành riêng cho stack của 6 FreeRTOS task, biến toàn cục và các phiên bắt tay bảo mật mbedTLS khi gửi HTTPS. Nhờ đẩy toàn bộ buffer đồ họa và staging HTTP/file sang PSRAM, lượng RAM nội bộ giữ ở mức an toàn cho Wi-Fi và TLS.
+    \item \textbf{Octal PSRAM ($8\,\text{MB}$):} Chiếm cố định \textbf{$\approx 3.85\,\text{MB}$} ngay khi khởi động và chừa \textbf{$\approx 4.15\,\text{MB}$} cho animation cache cùng các buffer tạm (Bảng~\ref{tab:psram_map}).
+    \item \textbf{Quad-SPI Flash ($16\,\text{MB}$, \texttt{partitions\_16mb.csv}):} Chia thành các phân vùng chuyên biệt (Bảng~\ref{tab:flash_partitions}) hỗ trợ cập nhật \textbf{dual-bank OTA} an toàn.
+\end{enumerate}
+
+\begin{table}[H]
+\centering
+\caption{Quy hoạch sử dụng 8 MB Octal PSRAM thực tế trong mã nguồn}
+\label{tab:psram_map}
+\small
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{|L{3.8cm}|C{2.7cm}|Y|}
+\hline
+\textbf{Thành phần / Biến} & \textbf{Dung lượng} & \textbf{Kiểu cấp phát \& Mục đích sử dụng} \\
+\hline
+\texttt{\_mapSprite} & $312.5\,\text{KB}$ & Cố định ($400\times 400\times 2\,\text{B}$ RGB565): Canvas hướng Bắc đủ rộng để xoay $360^\circ$ không hở góc. \\
+\hline
+\texttt{\_frameSprite} & $150.0\,\text{KB}$ & Cố định ($320\times 240\times 2\,\text{B}$ RGB565): Framebuffer đẩy qua DMA SPI2 trong 1 burst. \\
+\hline
+\texttt{\_psramTileCache[24]} & $3.0\,\text{MB}$ & Cố định ($24\times 256\times 256\times 2\,\text{B}$): Cache LRU lưu 24 tile đã giải mã sẵn. \\
+\hline
+\texttt{\_downloadBuffers[2]} & $256.0\,\text{KB}$ & Cố định ($2\times 128\,\text{KB}$): Bộ đệm Ping-Pong giữa Core 0 tải PNG và Core 1 giải mã. \\
+\hline
+\texttt{\_flashTileBuffer} & $128.0\,\text{KB}$ & Cố định: Đệm đọc tile PNG từ LittleFS trên Core 1. \\
+\hline
+\texttt{RouteManager} HTTP buf & Tối đa $256.0\,\text{KB}$ & Tạm thời trên Core 0 khi tải JSON từ OSRM, \texttt{free()} ngay sau khi parse. \\
+\hline
+\texttt{MediaManager} \& Upload & $\approx 128\,\text{KB}$ -- $4\,\text{MB}$ & Động: \texttt{\_cachedFrames[250]} animation, \texttt{\_streamStagingBuffer}, staging upload/\texttt{serveFile()}. \\
+\hline
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Bảng phân vùng Flash 16 MB (\texttt{partitions\_16mb.csv})}
+\label{tab:flash_partitions}
+\small
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{|L{2.2cm}|C{2.7cm}|C{2.0cm}|C{2.2cm}|Y|}
+\hline
+\textbf{Phân vùng} & \textbf{Loại} & \textbf{Offset} & \textbf{Dung lượng} & \textbf{Dữ liệu lưu trữ} \\
+\hline
+\texttt{nvs} & \texttt{data/nvs} & \texttt{0x9000} & $20\,\text{KB}$ & Thông tin Wi-Fi, điểm đến gần nhất, cấu hình Zalo Alert (\texttt{SettingsStore}). \\
+\hline
+\texttt{otadata} & \texttt{data/ota} & \texttt{0xe000} & $8\,\text{KB}$ & Metadata chọn bank khởi động và trạng thái xác thực OTA rollback. \\
+\hline
+\texttt{app0} & \texttt{app/ota\_0} & \texttt{0x10000} & $4.5\,\text{MB}$ & Bank firmware 0 (thực thi mặc định). \\
+\hline
+\texttt{app1} & \texttt{app/ota\_1} & \texttt{0x490000} & $4.5\,\text{MB}$ & Bank firmware 1 dự phòng phục vụ cập nhật xen kẽ OTA. \\
+\hline
+\texttt{spiffs} & \texttt{data/spiffs} & \texttt{0x910000} & $\approx 6.69\,\text{MB}$ & Mount bởi LittleFS: Web UI, ảnh nền, offline map tiles, animation. \\
+\hline
+\texttt{coredump} & \texttt{data/coredump} & \texttt{0xFC0000} & $256\,\text{KB}$ & Lưu ảnh bộ nhớ chẩn đoán khi xảy ra panic hoặc Watchdog reset. \\
+\hline
+\end{tabularx}
+\end{table}

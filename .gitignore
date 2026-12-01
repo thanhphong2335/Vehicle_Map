@@ -51,3 +51,26 @@ env.js
 **/data/env.js
 n16r8_ver/docs/
 ES_report/
+
+# LaTeX build artifacts
+*.aux
+*.log
+*.out
+*.toc
+*.nav
+*.snm
+*.vrb
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.synctex(busy)
+*.bbl
+*.blg
+*.idx
+*.ind
+*.ilg
+*.lof
+*.lot
+*.run.xml
+*.bcf
+*.bak

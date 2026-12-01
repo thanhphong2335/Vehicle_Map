@@ -1,0 +1,93 @@
+\section{Giải thuật cốt lõi và máy trạng thái}
+
+\subsection{Thu thập GPS, toán học dẫn đường (\texttt{NavMath}) và quản lý tuyến (\texttt{RouteManager})}
+
+\subsubsection{Thu nhận tọa độ GPS NEO-6M}
+\texttt{GpsManager} đọc luồng NMEA từ \texttt{UART1} theo từng lô $64\,\text{bytes}$ rồi nạp vào \texttt{TinyGPSPlus}. Một bản tin chỉ được đánh dấu hợp lệ (\texttt{valid = true}) khi đồng thời thỏa mãn: vị trí hợp lệ, tuổi dữ liệu $\le 3000\,\text{ms}$ (\texttt{kMaximumFixAgeMs}), và số vệ tinh bắt được $\ge 4$ (\texttt{kMinimumSatellites}). Dữ liệu được đóng gói thành \texttt{GpsSnapshot} bảo vệ bởi mutex để Core 1 (\texttt{RouteManager}) và Core 0 (\texttt{ImuManager}, \texttt{ConnectionManager}) truy xuất an toàn.
+
+\subsubsection{Thư viện toán học thuần C++17 (\texttt{NavMath})}
+\texttt{NavMath} được tách hoàn toàn khỏi Arduino SDK để có thể biên dịch và kiểm thử đơn vị trực tiếp trên máy chủ (Host SIL):
+\begin{itemize}
+    \item \textbf{Khoảng cách cầu Haversine (\texttt{distanceMeters}):} Tính khoảng cách mét giữa hai tọa độ địa lý với bán kính Trái Đất $R = 6.371.000\,\text{m}$.
+    \item \textbf{Chiếu điểm lên đoạn thẳng (\texttt{pointToSegmentMeters}):} Quy đổi kinh/vĩ độ sang hệ tọa độ phẳng cục bộ nhân hệ số $\cos(\text{lat})$ và chiếu vuông góc vị trí xe lên từng đoạn polyline để đo độ lệch tuyến tính theo mét.
+    \item \textbf{Giải mã Polyline6 hai lượt (\texttt{decodePolyline6}):} Lượt 1 kiểm tra tính hợp lệ của chuỗi nén OSRM (độ chính xác $10^{-6}$ độ) và đếm tổng số điểm; lượt 2 áp dụng bước nhảy \texttt{stride} để giảm mẫu vừa bộ đệm tối đa $2.048$ điểm nhưng luôn bảo toàn điểm đích cuối cùng.
+\end{itemize}
+
+\subsubsection{Bám tuyến và phát hiện đi lạc (\texttt{RouteManager})}
+\texttt{RouteManager} quản lý vòng đời lộ trình qua 7 trạng thái (\texttt{Idle}, \texttt{WaitingGps}, \texttt{Requesting}, \texttt{Navigating}, \texttt{OffRoute}, \texttt{Arrived}, \texttt{Error}) kết hợp \textit{generation counter} nhằm loại bỏ các phản hồi HTTP cũ đến trễ. Khi dẫn đường trên Core 1:
+\begin{itemize}
+    \item Tìm đoạn tuyến gần nhất trong cửa sổ trượt $[\text{nearest} - 8, \text{nearest} + 48]$ (chỉ quét toàn bộ nếu lệch $> 60\,\text{m}$).
+    \item Tự động chuyển bước rẽ khi cách điểm maneuver $\le 30\,\text{m}$; xác nhận đến đích khi cách điểm cuối $\le 25\,\text{m}$.
+    \item Nếu xe lệch khỏi tuyến $> 60\,\text{m}$ trong \textbf{3 lần fix GPS liên tiếp}, chuyển trạng thái \texttt{OffRoute} và kích hoạt tìm lại đường trên Core 0 (với thời gian chờ \texttt{kRerouteCooldownMs = 15000 ms}).
+\end{itemize}
+
+\subsection{Bản đồ Heading-Up 20 FPS Full-Screen và Cache 3 tầng}
+
+Để hiển thị bản đồ xoay mượt theo hướng xe di chuyển trên màn hình $320\times 240$, \texttt{NavigationMapManager} thực hiện pipeline dựng hình hoàn toàn trong PSRAM:
+\begin{enumerate}
+    \item \textbf{Phép chiếu Web Mercator \& canvas kép PSRAM:} Chuyển đổi $(\text{lat}, \text{lon}, z)$ sang tọa độ pixel lưới $256 \times 2^z$. Ghép tối đa 9 tile $256\times 256$ quanh xe lên \texttt{\_mapSprite} ($400\times 400$ RGB565 — đủ rộng để xoay $360^\circ$ không bị hở góc), sau đó vẽ tuyến đường hai lớp (viền tối $8\,\text{px}$ + lõi \texttt{TFT\_CYAN} $4\,\text{px}$).
+    \item \textbf{Xoay Heading-Up \& làm mượt góc:} Góc hướng xe được làm mượt theo sai số ngắn nhất $0.35 \times \Delta(\text{displayCourse}, \text{stableCourse})$. Hàm \texttt{pushRotateZoom()} xoay \texttt{\_mapSprite} quanh tâm $(200, 200)$ vào \texttt{\_frameSprite} ($320\times 240$) tại vị trí xe $(160, 128)$, rồi đẩy toàn bộ khung hình ra ST7789 bằng \textbf{1 burst DMA SPI2} duy nhất (tối đa $20\,\text{FPS}$, chu kỳ $50\,\text{ms}$).
+    \item \textbf{Giao diện full-screen \& zoom động:} Màn hình dẫn đường lược bỏ banner chỉ dẫn phía trên để tối đa hóa vùng nhìn bản đồ, giữ thanh trạng thái đáy ($20\,\text{px}$) hiển thị cự ly còn lại, ETA, tốc độ và nhãn zoom (\texttt{Z17 Gan} / \texttt{Z16 Vua} / \texttt{Z15 Xa}). Nhấn đơn nút \texttt{GPIO 14} gọi \texttt{cycleZoom()} xoay vòng mức zoom $16 \rightarrow 17 \rightarrow 15 \rightarrow 16$ và giữ đường route hiển thị ngay trong lúc tải tile mới.
+    \item \textbf{Cache 3 tầng:} (1) \textbf{PSRAM Cache} 24 tile RGB565 theo LRU ưu tiên giữ các tile đang nằm trong khung nhìn; (2) \textbf{LittleFS Cache} (\texttt{/tiles/z\_x\_y.png}); (3) \textbf{Pre-fetch nền Core 0} (\texttt{map\_tile}) duyệt trước tối đa $1.000$ điểm polyline (giới hạn 4 lần check Flash/tick trên Core 1), tải PNG từ Google Maps Road Tiles (\texttt{https://mt\{0..3\}.google.com/vt/lyrs=m\&x=\{x\}\&y=\{y\}\&z=\{z\}\&hl=vi}) qua Ping-Pong buffer $2\times 128\,\text{KB}$ và lưu Flash ngay trên Core 0.
+\end{enumerate}
+
+\subsection{Xử lý tín hiệu cảm biến IMU 50 Hz (\texttt{ComplementaryAngleFilter})}
+
+Cảm biến MPU-6050 được \texttt{ImuTask} đọc ở tần số $50\,\text{Hz}$ ($T_s = 20\,\text{ms}$ qua \texttt{vTaskDelayUntil}), cấu hình phần cứng dải đo gia tốc $\pm 8g$, con quay $\pm 500^\circ/\text{s}$ và bộ lọc thông thấp số \texttt{DLPF\_CFG = 0x04} ($f_c \approx 20\,\text{Hz} < f_s / 2$), thỏa mãn tiêu chuẩn lấy mẫu \textbf{Nyquist} để triệt nhiễu rung động cơ xe máy.
+
+Để tránh góc nghiêng bị nhảy đột ngột khi xe đi qua ổ gà hoặc phanh gấp (nhược điểm nếu chỉ dùng \texttt{atan2()} từ gia tốc kế), hệ thống áp dụng \textbf{bộ lọc bù} ($\alpha = 0.98$):
+\[
+    \theta_k = \alpha \cdot \left(\theta_{k-1} + \omega_k \cdot \Delta t\right) + (1 - \alpha) \cdot \theta_{\text{accel}, k}
+\]
+với sai số giữa góc dự đoán và góc gia tốc kế được tính qua hàm \texttt{shortestAngleDelta()} nhằm đảm bảo liên tục qua biên $\pm 180^\circ$.
+
+\subsection{Máy trạng thái té ngã (\texttt{FallDetectorFsm}) và luồng SOS countdown 30 giây}
+
+Máy trạng thái mở rộng \texttt{FallDetectorFsm} sử dụng vùng trễ hysteresis ($45^\circ$ / $40^\circ$) kết hợp bộ đếm thời gian giữ (\texttt{kFallHoldMs = 5000 ms}, \texttt{kClearHoldMs = 2000 ms}) để không báo giả khi ôm cua gắt, đồng thời nối tiếp bằng \textbf{cơ chế đếm ngược SOS 30 giây} trên Core 1 (Hình~\ref{fig:fall_sos_fsm}):
+\begin{itemize}
+    \item Khi \texttt{FallDetectorFsm} chuyển sang \texttt{FallConfirmed}, Core 0 đặt cờ nguyên tử \texttt{\_fallPending = true} (chưa gửi Zalo ngay).
+    \item Core 1 kích hoạt màn hình cảnh báo đỏ \texttt{showSosCountdown(30..0)} (\texttt{"BAN BI TAI NAN?"} kèm hướng dẫn \texttt{"GIU NUT 3 s DE HUY"}).
+    \item Nếu người lái giữ nút \texttt{GPIO 14} $\ge 3\,\text{s}$ hoặc hủy từ Web (\texttt{/api/imu/clear-alert}), hàm \texttt{clearFallAlert()} chuyển FSM sang \texttt{Dismissed} và hiện màn hình xanh \texttt{"DA HUY"} trong $2\,\text{s}$.
+    \item Nếu hết $30\,\text{s}$ không hủy, \texttt{confirmFallAlert()} đẩy sự kiện sang \texttt{AlertWorker} để gửi tin nhắn Zalo.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[
+    font=\footnotesize,
+    >=Stealth,
+    state/.style={draw=bkblue, thick, rounded corners=7pt, fill=blue!5, align=center, minimum width=3.1cm, minimum height=1.1cm},
+    alert/.style={draw=bkred, very thick, rounded corners=7pt, fill=red!6, align=center, minimum width=3.3cm, minimum height=1.1cm},
+    act/.style={draw=bkaccent, thick, rounded corners=4pt, fill=teal!6, align=center, minimum width=3.2cm, minimum height=1.0cm},
+    arrow/.style={->, thick, draw=black!80}
+]
+    \node[state] (up) {\textbf{Upright}\\Bình thường};
+    \node[state, right=4.4cm of up] (tilt) {\textbf{Tilting}\\Nghiêng $>45^\circ$};
+    \node[alert, below=2.6cm of tilt] (fall) {\textbf{FallConfirmed}\\Đặt \texttt{\_fallPending = true}};
+    \node[state, below=2.6cm of up] (dis) {\textbf{Dismissed}\\Đã hủy SOS};
+
+    \node[act, right=2.6cm of fall] (sos) {\textbf{SOS Countdown 30 s}\\(Core 1 LCD + Thanh tiến trình)};
+    \node[alert, below=1.8cm of sos] (send) {\textbf{confirmFallAlert()}\\Gửi SOS Zalo};
+
+    \node[left=0.6cm of up] (start) {};
+    \draw[arrow] (start) -- (up);
+
+    \draw[arrow] (up.12) to[bend left=12] node[above=2pt] {$|\text{roll}|>45^\circ \lor |\text{pitch}|>45^\circ$} (tilt.168);
+    \draw[arrow] (tilt.192) to[bend left=12] node[below=2pt] {Ổn định $<5000\,\text{ms}$} (up.348);
+    \draw[arrow] (tilt.south) -- node[right=2pt, align=left] {Giữ $>45^\circ$\\$\ge 5000\,\text{ms}$} (fall.north);
+
+    \draw[arrow] (fall.east) -- (sos.west);
+    \draw[arrow] (sos.south) -- node[right=2pt] {Hết $30\,\text{s}$} (send.north);
+    \draw[arrow] (sos.north west) |- node[pos=0.25, above, align=center] {Giữ GPIO14 $\ge 3\,\text{s}$\\hoặc Web Clear} ([yshift=10pt]fall.north east) -- ([yshift=10pt]dis.north east) -- (dis.north east);
+    \draw[arrow] (fall.west) -- node[below=2pt] {\texttt{clearFallAlert()}} (dis.east);
+
+    \draw[arrow] ([xshift=-8pt]fall.north west) to[bend left=12] node[pos=0.45, below=2pt, sloped] {Thẳng $<40^\circ$ ($\ge 2\,\text{s}$)} ([xshift=14pt]up.south);
+    \draw[arrow] (dis.north) -- node[left=2pt, align=center] {Thẳng $<40^\circ$\\$\ge 2\,\text{s}$} (up.south);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Máy trạng thái \texttt{FallDetectorFsm} và luồng Đếm ngược SOS 30 giây}
+\label{fig:fall_sos_fsm}
+\end{figure}
+
+

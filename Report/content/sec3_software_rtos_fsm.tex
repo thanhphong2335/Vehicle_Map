@@ -1,0 +1,100 @@
+\section{Kiến trúc phần mềm đa nhân FreeRTOS và đồng bộ hóa}
+
+\subsection{Lựa chọn mô hình lập trình: Super-loop vs. FreeRTOS đa nhân}
+
+Trong các hệ thống nhúng đơn giản, mô hình vòng lặp tuần tự (\textit{Round-Robin Super-loop}) có ưu điểm dễ triển khai nhưng tồn tại nhược điểm chí mạng khi hệ thống có các tác vụ I/O chặn (\textit{blocking}): thời gian trễ xấu nhất của vòng lặp bằng tổng thời gian thực thi của mọi tác vụ ($\sum t_i$). Đối với MotoMap S3, một truy vấn HTTP tìm đường OSRM hoặc bắt tay TLS tải mảnh bản đồ có thể mất $1$--$15\,\text{s}$; nếu chạy cùng vòng lặp với tác vụ lấy mẫu IMU ($20\,\text{ms}$) và dựng khung hình LCD ($50\,\text{ms}$), hệ thống sẽ vi phạm hạn định thời gian thực và bỏ lỡ sự cố tai nạn.
+
+Do đó, dự án áp dụng mô hình \textbf{Preemptive Multitasking trên FreeRTOS} kết hợp phân lập 2 nhân CPU của ESP32-S3 (\textit{Dual-Core Isolation}):
+\begin{itemize}
+    \item \textbf{Core 1 (\texttt{APP\_CPU}):} Độc quyền điều khiển màn hình \texttt{SPI2} DMA, đọc UART GPS, nút nhấn \texttt{GPIO 14}, đếm ngược SOS 30 s, bám tuyến và render bản đồ $20\,\text{FPS}$.
+    \item \textbf{Core 0 (\texttt{PRO\_CPU}):} Độc quyền bus I2C cảm biến IMU ($50\,\text{Hz}$, mức ưu tiên cao nhất trong nhóm nền) và toàn bộ tác vụ mạng/HTTP/TLS/OTA dễ gây trễ.
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\caption{Phân bổ 6 Task FreeRTOS trên hai nhân CPU của ESP32-S3}
+\label{tab:freertos_tasks}
+\small
+\renewcommand{\arraystretch}{1.18}
+\begin{tabularx}{\textwidth}{|L{2.4cm}|C{1.0cm}|C{1.0cm}|C{1.4cm}|C{1.2cm}|Y|}
+\hline
+\textbf{Tên Task} & \textbf{Core} & \textbf{Prio} & \textbf{Stack} & \textbf{WDT} & \textbf{Chu kỳ \& Trách nhiệm độc quyền} \\
+\hline
+\texttt{loopTask} & 1 & 1 & $8192\,\text{B}$ & Có & Chu kỳ ngắn (\texttt{delay(2)}): SPI2 LCD, UART1 GPS, nút \texttt{GPIO 14}, SOS 30 s, bám tuyến \& map $20\,\text{FPS}$. \\
+\hline
+\texttt{ImuTask} & 0 & 3 & $6144\,\text{B}$ & Có & Chính xác $50\,\text{Hz}$ (\texttt{vTaskDelayUntil(20 ms)}): độc quyền I2C, lọc bù \& FSM té ngã. \\
+\hline
+\texttt{AlertWorker} & 0 & 3 & $8192\,\text{B}$ & Không & Ngủ chờ \texttt{\_alertQueue}; ưu tiên cao ngang \texttt{ImuTask} để gửi HTTPS SOS Zalo nhanh nhất. \\
+\hline
+\texttt{WebOtaTask} & 0 & 2 & $8192\,\text{B}$ & Có & Chu kỳ $5\,\text{ms}$: phục vụ Captive DNS, WebServer port 80, ArduinoOTA 3232 \& Wi-Fi FSM. \\
+\hline
+\texttt{RouteTask} & 0 & 1 & $8192\,\text{B}$ & Không & Hạ Prio xuống 1 tránh đói WDT Core 0; chờ \texttt{\_routeQueue}, tải OSRM vào PSRAM (256 KB) \& giải mã Polyline6. \\
+\hline
+\texttt{map\_tile} & 0 & 1 & $8192\,\text{B}$ & Không & Ngủ chờ \texttt{\_tileJobQueue}; tải tile PNG qua HTTPS vào Ping-Pong PSRAM và ghi LittleFS ngay trên Core 0. \\
+\hline
+\end{tabularx}
+\end{table}
+
+\subsection{Đồng bộ hóa đa luồng và cơ chế tránh đảo ngược ưu tiên}
+
+Để ngăn chặn \textit{race condition}, \textit{deadlock} và \textit{priority inversion} khi 6 task cùng vận hành trên 2 nhân, lớp \texttt{SyncGuards.h/.cpp} chuẩn hóa 4 cơ chế bảo vệ cấp hệ thống (Hình~\ref{fig:rtos_sync}):
+\begin{enumerate}
+    \item \textbf{\texttt{FsLock} (Recursive Mutex):} Tuần tự hóa mọi truy cập LittleFS giữa Core 0 và Core 1. Các thao tác giữ khóa khi truyền mạng đã được loại bỏ ở \texttt{serveFile()} bằng cách đọc tệp vào buffer tạm PSRAM rồi nhả khóa trước khi gửi TCP.
+    \item \textbf{\texttt{NetTlsGate} (FreeRTOS Mutex với priority inheritance):} Tuần tự hóa các kết nối HTTP/HTTPS nặng trên Core 0 nhằm tránh tràn Internal SRAM khi nhiều phiên mbedTLS bắt tay đồng thời. Nhờ cơ chế \textit{priority inheritance}, nếu \texttt{AlertWorker} (Prio 3) cần gửi SOS trong lúc \texttt{map\_tile} hoặc \texttt{RouteTask} (Prio 1) đang giữ cổng TLS, tác vụ Prio 1 sẽ được nâng tạm lên Prio 3 để hoàn tất nhanh và nhả cổng ngay.
+    \item \textbf{\texttt{OtaGuard} (\texttt{std::atomic<bool>}):} Tạm dừng các tác vụ nền truy cập Flash/mạng khi đang cập nhật Web OTA hoặc ArduinoOTA.
+    \item \textbf{\texttt{UiActionQueue} (FreeRTOS Queue độ sâu 10):} Kênh truyền thông điệp một chiều (\textit{Message Passing}) gồm 5 loại lệnh POD (\texttt{ShowIdle}, \texttt{EnterMediaMode}, \texttt{ShowSavedImage}, \texttt{ShowStatus}, \texttt{DrawStreamFrame}) từ Core 0 sang Core 1, đảm bảo không tác vụ Core 0 nào chạm trực tiếp vào bus \texttt{SPI2}.
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[
+    font=\footnotesize,
+    >=Stealth,
+    t0/.style={draw=bkblue, thick, rounded corners=3pt, fill=blue!5, align=center, minimum width=2.8cm, minimum height=0.85cm},
+    t1/.style={draw=bkaccent, thick, rounded corners=3pt, fill=teal!6, align=center, minimum width=3.1cm, minimum height=1.2cm},
+    guard/.style={draw=bkwarn, thick, rounded corners=3pt, fill=orange!6, align=center, minimum width=2.9cm, minimum height=0.85cm},
+    arr/.style={->, thick, draw=black!75}
+]
+    \node[t0] (imu) {\textbf{ImuTask (P3)}\\50 Hz I2C \& FSM};
+    \node[t0, below=0.35cm of imu] (alert) {\textbf{AlertWorker (P3)}\\HTTPS Zalo SOS};
+    \node[t0, below=0.35cm of alert] (web) {\textbf{WebOtaTask (P2)}\\HTTP :80 + OTA};
+    \node[t0, below=0.35cm of web] (route) {\textbf{RouteTask (P1)}\\OSRM HTTP};
+    \node[t0, below=0.35cm of route] (tile) {\textbf{map\_tile (P1)}\\Tile HTTPS};
+
+    \node[guard, right=1.3cm of alert] (tls) {\textbf{NetTlsGate}\\Mutex (Prio Inheritance)};
+    \node[guard, right=1.3cm of web] (uiq) {\textbf{UiActionQueue}\\Queue (depth 10)};
+    \node[guard, right=1.3cm of route] (fsl) {\textbf{FsLock}\\Recursive Mutex};
+    \node[guard, right=1.3cm of tile] (ota) {\textbf{OtaGuard}\\atomic$<$bool$>$};
+
+    \node[t1, right=1.3cm of uiq] (c1) {\textbf{Core 1: loopTask (P1)}\\SPI2 LCD DMA, GPS,\\Nút GPIO14, SOS 30 s,\\Map 20 FPS};
+
+    \draw[arr] (imu.east) -- ++(0.4,0) |- (c1.north west) node[pos=0.25, above, font=\scriptsize] {\texttt{\_fallPending}};
+    \draw[arr] (alert.east) -- (tls.west);
+    \draw[arr] (route.east) -- ++(0.3,0) |- (tls.south west);
+    \draw[arr] (tile.east) -- ++(0.5,0) |- (tls.south west);
+
+    \draw[arr] (web.east) -- (uiq.west);
+    \draw[arr] (uiq.east) -- (c1.west);
+    \draw[arr] (web.south east) -- (fsl.north west);
+    \draw[arr] (tile.east) -- ++(0.3,0) |- (fsl.west);
+    \draw[arr] (fsl.east) -- ++(0.4,0) |- (c1.south west);
+    \draw[arr] (web.south east) |- (ota.west);
+    \draw[arr] (ota.east) -| (c1.south);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Kiến trúc đồng bộ đa luồng giữa Core 0 và Core 1 qua \texttt{SyncGuards}}
+\label{fig:rtos_sync}
+\end{figure}
+
+\subsection{Vòng đời khởi động, phục hồi sự cố và tối ưu xử lý đồng thời}
+
+Khi khởi động trong \texttt{setup()}, hệ thống khởi tạo \texttt{SyncGuards}, ép xung CPU $240\,\text{MHz}$, khởi tạo PSRAM và bật Task Watchdog Timer $10\,\text{s}$ trước khi spawn các task Core 0. \texttt{RouteManager::begin()} kiểm tra \texttt{esp\_reset\_reason()}: nếu reset do sự cố (\texttt{WDT}, \texttt{PANIC}, \texttt{BROWNOUT}), hệ thống tự khôi phục điểm đến đang hoạt động từ NVS; nếu khởi động sạch (\texttt{POWERON}, \texttt{SW}), thiết bị luôn về màn hình chờ \texttt{Idle}/QR để tránh tự dẫn đường lại tuyến cũ. Cuối \texttt{setup()}, \texttt{confirmOtaBootValid()} xác nhận phân vùng OTA mới chạy ổn định.
+
+Để đảm bảo hệ thống vận hành ổn định khi nhiều tác vụ chạy đồng thời trên hai nhân, firmware áp dụng các cơ chế tối ưu sau:
+\begin{enumerate}
+    \item \textbf{Giải phóng \texttt{FsLock} trước khi gửi TCP (\texttt{ConnectionManager::serveFile}):} Đọc trước toàn bộ tệp Web UI vào buffer tạm trong PSRAM rồi nhả khóa \texttt{FsLock} trước khi truyền từng chunk $4096\,\text{B}$ qua Wi-Fi, loại bỏ nguy cơ khựng Core 1 khi mạng chậm.
+    \item \textbf{Chống đói WDT trên \texttt{RouteTask}:} Hạ mức ưu tiên \texttt{RouteTask} xuống 1, đọc phản hồi OSRM vào buffer PSRAM ($\le 256\,\text{KB}$) kèm \texttt{vTaskDelay} nhường CPU, và chuyển \texttt{\_state} sang \texttt{std::atomic<RouteState>}.
+    \item \textbf{Upload tile nguyên tử \& đồng bộ cache PSRAM:} \texttt{handleMapTileUpload()} kiểm tra giới hạn $\le 128\,\text{KB}$, biên tọa độ $(x, y)$ theo mức zoom $z \in [1, 19]$ và chữ ký PNG 8 byte trước khi ghi vào LittleFS; khi xóa bản đồ offline, \texttt{requestCacheInvalidation()} đồng bộ xóa toàn bộ 24 tile cache PSRAM trên Core 1.
+    \item \textbf{Giảm tải Flash trên Core 1 \& an toàn WDT trong \texttt{MediaManager}:} Giới hạn tối đa 4 lần dò \texttt{LittleFS.exists()} mỗi chu kỳ \texttt{loop()} cho tác vụ pre-fetch bản đồ và kiểm tra \texttt{esp\_task\_wdt\_status(nullptr) == ESP\_OK} trước khi reset WDT trong các vòng lặp đọc/xóa 250 frame animation.
+\end{enumerate}
