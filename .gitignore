@@ -1,53 +1,36 @@
-# PlatformIO Local Cache & Toolchain
-.platformio-local/
+# PlatformIO & build artifacts
 .pio/
-**/.pio/
-**/build/
 
-# VS Code temporary / user settings
+# IDE & editor directories
 .vscode/
-**/.vscode/
+.idea/
+*.swp
+*.swo
+*.tmp
+*.bak
 
-# Node.js & Cloudflare Worker artifacts
-node_modules/
-**/node_modules/
-.wrangler/
-**/.wrangler/
-.dev.vars
-**/.dev.vars
-
-# Environment & Secrets
+# Secret env & runtime config
+data/env.js
+*.env
 .env
-**/.env
 .env.*
-**/.env.*
-*.secret
-.vscode/.browse.c_cpp.db*
-.vscode/c_cpp_properties.json
-.vscode/launch.json
-.vscode/ipch
-.vscode
+.note/
+doc_env
+.dev.vars
 
-# AI & IDE local workspaces
-.kilo/
+# Node / Cloudflare / Vercel
+node_modules/
+.wrangler/
+.vercel/
 *.log
 
-# Python cache
-__pycache__/
-*.py[cod]
+# Local documentation & presentations
+docs/
+guide/
+Report/
+Slide_presentation/
 
-# OS files
+# OS metadata
 .DS_Store
 Thumbs.db
-
-.agents
-.note/
-**/.note/
-.note/doc_env
-doc_env
-**/doc_env
-*.env
-env.js
-**/data/env.js
-n16r8_ver/docs/
-ES_report/
+desktop.ini

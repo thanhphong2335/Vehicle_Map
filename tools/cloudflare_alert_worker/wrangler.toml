@@ -1,0 +1,17 @@
+name = "motomap-zalo-gateway"
+main = "src/index.js"
+compatibility_date = "2024-10-01"
+
+# Cac secret nhay cam se duoc luu tru an toan bang Cloudflare Secrets:
+#   npx wrangler secret put ZALO_BOT_TOKEN
+#   npx wrangler secret put GATEWAY_AUTH_KEY
+#   npx wrangler secret put ZALO_DEFAULT_CHAT_ID (tuy chon)
+#   npx wrangler secret put OTA_AUTH_KEY (tuy chon, mac dinh dung chung GATEWAY_AUTH_KEY)
+#   npx wrangler secret put OTA_ADMIN_KEY (tuy chon cho upload binary)
+
+# Binding Cloudflare KV Storage luu tru anh xa So Dien Thoai -> Chat ID
+# Tao KV namespace bang lenh: npx wrangler kv namespace create PHONE_KV
+# Sau do dien ID nhan duoc vao dong duoi day truoc khi deploy.
+[[kv_namespaces]]
+binding = "PHONE_KV"
+id = "<YOUR_CLOUDFLARE_KV_NAMESPACE_ID>"
