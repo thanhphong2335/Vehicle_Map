@@ -46,22 +46,22 @@
 \begin{columns}[T]
 \begin{column}{0.48\textwidth}
 \begin{block}{Pipeline đồ họa PSRAM full-screen}
-\small
-\begin{itemize}\setlength{\itemsep}{3pt}
-    \item \textbf{OSRM + \texttt{NavMath}:} Giải mã Polyline6, chiếu đoạn (\texttt{projectPointOntoSegment()}) cắt đường đã đi, Assisted Origin, tự chuyển bước ($\le 30\,\text{m}$) và reroute ($> 60\,\text{m}$, 3 lần).
-    \item \textbf{Double-buffering:} Ghép 9 ô bản đồ lên \texttt{\_mapSprite} ($400\times 400$), xoay mượt góc xe vào \texttt{\_frameSprite} ($320\times 240$), đẩy 1 burst DMA SPI2.
-    \item \textbf{Full-Screen + Zoom:} Thanh đáy 20 px; nhấn nút \texttt{GPIO 14} đổi zoom Z17 Gan / Z16 Vua / Z15 Xa.
+\footnotesize
+\begin{itemize}\setlength{\itemsep}{2.5pt}
+    \item \textbf{OSRM + \texttt{NavMath}:} Giải mã Polyline6 2 lượt ($\le 2.048$ điểm), bám tuyến tiến tới đơn điệu (cửa sổ $+48$) + \texttt{projectPointOntoSegment()} cắt đường đã đi; Assisted Origin (\texttt{CHO GPS}); chuyển bước ($\le 30\,\text{m}$), đến đích ($\le 25\,\text{m}$), reroute ($> 60\,\text{m}\times 3$, cooldown $15\,\text{s}$).
+    \item \textbf{Double-buffering:} Ghép 9 tile lên \texttt{\_mapSprite} ($400\times 400$), làm mượt góc ($0.35\times\Delta$), xoay vào \texttt{\_frameSprite} ($320\times 240$) tại $(160, 128)$, đẩy 1 burst DMA SPI2.
+    \item \textbf{Full-Screen + Zoom:} Thanh đáy $20\,\text{px}$; nhấn \texttt{GPIO 14} xoay vòng Z16 Vua $\rightarrow$ Z17 Gan $\rightarrow$ Z15 Xa.
 \end{itemize}
 \end{block}
 \end{column}
 
 \begin{column}{0.48\textwidth}
 \begin{block}{Cache 3 tầng \& chống mất sóng}
-\small
+\footnotesize
 \begin{itemize}\setlength{\itemsep}{4pt}
-    \item \textbf{Tầng 1 (PSRAM):} Cache LRU 24 tile RGB565 ($3.0\,\text{MB}$), luôn bảo vệ các tile đang hiển thị.
-    \item \textbf{Tầng 2 (LittleFS):} Lưu PNG offline (\texttt{/tiles/z\_x\_y.png}) giúp đi qua vùng mất 4G.
-    \item \textbf{Tầng 3 (Core 0 \texttt{map\_tile}):} Pre-fetch tối đa $1.000$ điểm polyline phía trước từ Google Maps (\texttt{mt0..3.google.com}) vào Ping-Pong buffer $2\times 128\,\text{KB}$.
+    \item \textbf{Tầng 1 (PSRAM):} Cache LRU 24 tile RGB565 ($3.0\,\text{MB}$), luôn bảo vệ các tile đang nằm trong khung nhìn.
+    \item \textbf{Tầng 2 (LittleFS):} Lưu PNG offline (\texttt{/tiles/z\_x\_y.png}) giúp đi qua vùng mất sóng 4G.
+    \item \textbf{Tầng 3 (Core 0 \texttt{map\_tile}):} Pre-fetch tối đa $1.000$ điểm polyline phía trước (giới hạn 4 lần check Flash/tick trên Core 1) từ Google Maps (\texttt{mt0..3.google.com}) vào Ping-Pong buffer $2\times 128\,\text{KB}$.
 \end{itemize}
 \end{block}
 \end{column}
@@ -72,7 +72,7 @@
 \begin{frame}
 \frametitle{Tính năng 2: Phát hiện té ngã và cảnh báo SOS 30 s}
 \centering
-\resizebox{0.86\textwidth}{!}{%
+\resizebox{0.84\textwidth}{!}{%
 \begin{tikzpicture}[
     font=\small,
     >=Stealth,
@@ -95,11 +95,11 @@
 \end{tikzpicture}
 }
 
-\vspace{0.15cm}
-\small
+\vspace{0.1cm}
+\footnotesize
 \begin{itemize}\setlength{\itemsep}{2pt}
-    \item Vùng trễ hysteresis ($45^\circ/40^\circ$) + giữ $5\,\text{s}$ tránh báo giả khi ôm cua; tự hủy nếu dựng thẳng xe lại trước $30\,\text{s}$.
-    \item Hết $30\,\text{s}$: gửi Zalo SOS, khóa màn hình \texttt{SOS DA GUI} (giữ $5\,\text{s}$ / Web Clear); công tắc Fall \& Zalo đồng bộ trên Web.
+    \item \textbf{Xử lý IMU $50\,\text{Hz}$:} DLPF $20\,\text{Hz}$ ($\pm 8g$, $\pm 500^\circ/\text{s}$) + bộ lọc bù $\alpha = 0.98$, kết hợp hysteresis ($45^\circ/40^\circ$) \& giữ $5\,\text{s}$ chống báo giả khi ôm cua.
+    \item \textbf{Xử lý SOS:} Tự hủy khi dựng xe ($\le 40^\circ$ trong $2\,\text{s}$), giữ nút $3\,\text{s}$ hoặc Web Clear; hết $30\,\text{s}$ gửi Zalo SOS, khóa màn hình \texttt{SOS DA GUI} (giữ $5\,\text{s}$ / Web Clear); công tắc gộp Fall \& Zalo giữ IMU nền cho Dev Mode.
 \end{itemize}
 \end{frame}
 
@@ -108,22 +108,22 @@
 \frametitle{Tính năng 3: Web Portal, Cloud Relay và Dual-Bank / Cloud OTA}
 \begin{columns}[T]
 \begin{column}{0.48\textwidth}
-\begin{block}{Web Portal cục bộ (\texttt{LittleFS})}
-\small
-\begin{itemize}\setlength{\itemsep}{3pt}
-    \item \textbf{Kết nối tức thì:} SoftAP mở \texttt{MotoMap-ESP32} + Captive DNS + QR động khi có Wi-Fi STA.
+\begin{block}{Web Portal cục bộ (\texttt{LittleFS}, $3.135$ SLOC)}
+\footnotesize
+\begin{itemize}\setlength{\itemsep}{2.5pt}
+    \item \textbf{Kết nối tức thì:} SoftAP mở \texttt{MotoMap-ESP32} (\texttt{192.168.4.1}) + Captive DNS + STA (\texttt{motomap.local}, SNTP UTC+7) + QR động ($150\times 150\,\text{px}$), 32+ REST APIs.
     \item \textbf{Tìm kiếm đa API \& Assisted Origin:} Gộp Mapbox + LocationIQ + OSM, bỏ dấu tiếng Việt, khử trùng lặp $< 35\,\text{m}$, dựng trước tuyến từ điện thoại.
-    \item \textbf{Tiện ích:} Tải map offline dọc tuyến, xử lý ảnh/video HTML5 Canvas và quản lý Wi-Fi.
+    \item \textbf{Map offline:} Tải trước tới $300$ tiles Z16 dọc tuyến; upload kiểm tra $\le 128\,\text{KB}$ \& chữ ký PNG 8 B.
 \end{itemize}
 \end{block}
 \end{column}
 
 \begin{column}{0.48\textwidth}
 \begin{block}{Cloud Zalo SOS \& OTA an toàn}
-\small
-\begin{itemize}\setlength{\itemsep}{3pt}
+\footnotesize
+\begin{itemize}\setlength{\itemsep}{2.5pt}
     \item \textbf{Vượt WAF Zalo 403:} Zalo Webhook (UA: Java) $\rightarrow$ \textbf{Vercel Relay} (đổi Browser UA) $\rightarrow$ \textbf{Cloudflare Worker + KV} (ánh xạ \texttt{DK <SĐT>}) $\rightarrow$ Zalo Bot.
-    \item \textbf{Dual-Bank \& Cloud HTTPS OTA:} Hỗ trợ Web OTA (\texttt{firmware.bin} \& \texttt{littlefs.bin}), ArduinoOTA và \textbf{CloudOtaTask} (tải OTA khi tốc độ $< 2\,\text{km/h}$, kiểm tra SHA-256); tự rollback qua \texttt{confirmOtaBootValid()}.
+    \item \textbf{Dual-Bank \& Cloud HTTPS OTA:} Hỗ trợ Web OTA (\texttt{firmware.bin} \& \texttt{littlefs.bin}), ArduinoOTA và \textbf{CloudOtaTask} từ \textbf{GitHub Releases / CF Worker + R2} (chỉ nạp khi \texttt{Idle}, tốc độ $\le 2.0\,\text{km/h}$, không SOS; kiểm tra \textbf{SHA-256} từng chunk $4\,\text{KB}$); tự rollback qua \texttt{confirmOtaBootValid()}.
 \end{itemize}
 \end{block}
 \end{column}
@@ -139,7 +139,7 @@
 \begin{itemize}\setlength{\itemsep}{5pt}
     \item \textbf{Đa nguồn hiển thị:} Ảnh tĩnh (\texttt{/saved\_image.jpg}), live stream JPEG (\texttt{/media/frame}) và animation (tối đa $250\,\text{frames} @ 30\,\text{FPS}$ preload PSRAM).
     \item \textbf{Tiền xử lý trên web:} HTML5 Canvas cắt, xoay, tăng nét (\textit{sharpen}), chỉnh tông TFT và tách frame video ($\le 40\,\text{KB/frame}$).
-    \item \textbf{Ưu tiên phân quyền:} Kiểm soát bởi Display Arbitration FSM (\texttt{OTA > SOS > Nav > Idle/Media}), tự động nhường màn hình khi dẫn đường hoặc có SOS.
+    \item \textbf{Ưu tiên phân quyền \& An toàn WDT:} Kiểm soát bởi Display Arbitration FSM (\texttt{OTA > SOS > Nav > Idle/Media}), tự nhường màn hình khi dẫn đường/SOS; kiểm tra \texttt{esp\_task\_wdt\_status()} trước khi reset WDT trong vòng lặp đọc/xóa 250 frames.
 \end{itemize}
 \end{block}
 \end{frame}

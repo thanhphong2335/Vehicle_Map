@@ -12,12 +12,12 @@
     tier/.style={rounded corners=6pt, thick, align=center, inner sep=6pt, minimum height=2.05cm},
     t1/.style={tier, draw=BKTemplate, fill=blue!5, text width=4.05cm},
     t2/.style={tier, draw=BKAccent, fill=teal!5, text width=4.05cm},
-    t3/.style={tier, draw=BKWarn, fill=orange!6, text width=4.15cm},
+    t3/.style={tier, draw=BKWarn, fill=orange!6, text width=4.25cm},
     biarr/.style={<->, thick, draw=black!80}
 ]
     \node[t1] (n1) {\textbf{Tầng 1: Thiết bị nhúng (Edge)}\\Dual-core \& PSRAM mở rộng\\[3pt]\scriptsize GPS NEO-6M (UART1)\\IMU MPU-6050 (I2C 50 Hz)\\LCD ST7789 (SPI2 DMA 50 MHz)\\Nút nhấn rời (GPIO 14)};
     \node[t2, right=1.65cm of n1] (n2) {\textbf{Tầng 2: Web Portal (SPA)}\\LittleFS WebServer :80\\[3pt]\scriptsize Wi-Fi AP mở + Station\\Captive DNS + QR động\\Tìm kiếm đa API \& Assisted Origin\\Quản lý map, media \& OTA};
-    \node[t3, right=1.65cm of n2] (n3) {\textbf{Tầng 3: Dịch vụ Cloud}\\Serverless \& Public APIs\\[3pt]\scriptsize OSRM Routing (HTTP)\\Google Maps Road Tiles\\Vercel Relay $\rightarrow$ CF Worker/KV\\Zalo Bot SOS \& Cloud OTA};
+    \node[t3, right=1.65cm of n2] (n3) {\textbf{Tầng 3: Dịch vụ Cloud}\\Serverless \& Public APIs\\[3pt]\scriptsize OSRM Routing (HTTP)\\Google Maps Road Tiles\\Vercel Relay $\rightarrow$ CF Worker/KV\\Zalo Bot SOS \& Cloud OTA (GH/R2)};
 
     \draw[biarr] (n1.east) -- node[above=3pt, font=\scriptsize\ttfamily] {REST / OTA} (n2.west);
     \draw[biarr] (n2.east) -- node[above=3pt, font=\scriptsize\ttfamily] {HTTPS / API} (n3.west);
@@ -30,7 +30,7 @@
 \begin{itemize}\setlength{\itemsep}{1.5pt}
     \item \textbf{Tầng 1 (Xử lý tại biên):} Thu thập GPS/IMU thời gian thực, tính toán an toàn, xoay bản đồ và hiển thị trực tiếp qua LCD.
     \item \textbf{Tầng 2 (Giao tiếp cục bộ):} Cấu hình thiết bị qua trình duyệt (không cần cài app), đặt điểm đến, tải bản đồ offline, media và nạp OTA.
-    \item \textbf{Tầng 3 (Dịch vụ đám mây):} Cung cấp dữ liệu lộ trình (OSRM), bản đồ nền, chuyển tiếp cảnh báo SOS và phân phối firmware Cloud HTTPS OTA.
+    \item \textbf{Tầng 3 (Dịch vụ đám mây):} Cung cấp dữ liệu lộ trình (OSRM), bản đồ nền, chuyển tiếp cảnh báo SOS và phân phối firmware Cloud HTTPS OTA (GitHub Releases / CF Worker + R2).
 \end{itemize}
 \end{block}
 \end{frame}
@@ -39,31 +39,31 @@
 \begin{frame}
 \frametitle{Kiến trúc đa nhân FreeRTOS và độ tin cậy hệ thống}
 \begin{columns}[T]
-\begin{column}{0.48\textwidth}
-\begin{block}{Phân lập 2 nhân CPU (Dual-Core)}
-\small
+\begin{column}{0.49\textwidth}
+\begin{block}{Phân lập 2 nhân CPU (7 Tasks)}
+\footnotesize
 \begin{itemize}\setlength{\itemsep}{2pt}
-    \item \textbf{Core 1 (\texttt{loopTask}, P1, WDT):} Độc quyền SPI2 LCD DMA, Display Arbitration FSM (\texttt{OTA>SOS>Nav>Idle/Media}), GPS UART1, GPIO 14, map 20 FPS.
+    \item \textbf{Core 1 (\texttt{loopTask}, P1, 8 KB, WDT):} Độc quyền SPI2 LCD DMA, Display Arbitration FSM (\texttt{OTA>SOS>Nav>Idle/Media}), GPS UART1, GPIO 14, map $20\,\text{FPS}$.
     \item \textbf{Core 0 (6 Background Tasks):}
-    \begin{itemize}\setlength{\itemsep}{1pt}\footnotesize
-        \item \texttt{ImuTask} (P3, WDT): I2C $50\,\text{Hz}$ \& Fall FSM.
-        \item \texttt{AlertWorker} (P3): HTTPS SOS Zalo.
-        \item \texttt{WebOtaTask} (P2, WDT): HTTP :80, DNS, ArduinoOTA.
-        \item \texttt{RouteTask} (P1) \& \texttt{map\_tile} (P1): OSRM \& tile.
-        \item \texttt{CloudOtaTask} (P1, 10 KB): HTTPS OTA + SHA-256.
+    \begin{itemize}\setlength{\itemsep}{1pt}\scriptsize
+        \item \texttt{ImuTask} (P3, 6 KB, WDT): \texttt{vTaskDelayUntil(20 ms)}, I2C $50\,\text{Hz}$ \& Fall FSM.
+        \item \texttt{AlertWorker} (P3, 8 KB): HTTPS SOS Zalo.
+        \item \texttt{WebOtaTask} (P2, 8 KB, WDT): HTTP :80, DNS, ArduinoOTA 3232.
+        \item \texttt{RouteTask} (P1, 8 KB): OSRM vào PSRAM ($256\,\text{KB}$).
+        \item \texttt{map\_tile} (P1, 8 KB) \& \texttt{CloudOtaTask} (P1, 10 KB, \texttt{manifest.json} + SHA-256).
     \end{itemize}
 \end{itemize}
 \end{block}
 \end{column}
 
-\begin{column}{0.48\textwidth}
+\begin{column}{0.47\textwidth}
 \begin{block}{4 lá chắn đồng bộ (\texttt{SyncGuards})}
-\small
-\begin{itemize}\setlength{\itemsep}{4pt}
-    \item \texttt{FsLock}: Recursive Mutex bảo vệ LittleFS; \texttt{serveFile()} đọc PSRAM rồi nhả khóa trước khi gửi TCP.
-    \item \texttt{NetTlsGate} (\textbf{priority inheritance}): Tuần tự hóa TLS chống cạn Heap; ưu tiên nâng task giữ TLS để \texttt{AlertWorker} gửi SOS ngay.
-    \item \texttt{OtaGuard}: \texttt{atomic<bool>} dừng tải/ghi Flash khi nạp OTA.
-    \item \texttt{UiActionQueue}: Hàng đợi 1 chiều Core 0 $\rightarrow$ Core 1.
+\footnotesize
+\begin{itemize}\setlength{\itemsep}{3.5pt}
+    \item \texttt{FsLock} (Recursive Mutex): Tuần tự hóa LittleFS; \texttt{serveFile()} đọc vào PSRAM rồi nhả khóa trước khi gửi TCP chunk $4\,\text{KB}$.
+    \item \texttt{NetTlsGate} (\textbf{priority inheritance}): Tuần tự hóa TLS chống cạn Internal SRAM; nâng tạm task P1 lên P3 để \texttt{AlertWorker} gửi SOS ngay.
+    \item \texttt{OtaGuard}: \texttt{std::atomic<bool>} tạm dừng tải/ghi Flash khi nạp OTA.
+    \item \texttt{UiActionQueue}: Queue 1 chiều (depth 10, 5 lệnh POD) Core 0 $\rightarrow$ Core 1.
 \end{itemize}
 \end{block}
 \end{column}
@@ -75,25 +75,24 @@
 \frametitle{Phần cứng và quy hoạch 3 tầng bộ nhớ}
 \begin{columns}[T]
 \begin{column}{0.48\textwidth}
-\begin{block}{Phân bổ bus \& ngoại vi}
-\small
-\begin{itemize}\setlength{\itemsep}{4pt}
-    \item Tránh \textbf{GPIO 26--37} (dành riêng Octal Flash/PSRAM).
-    \item \textbf{ST7789} ($320\times 240$): SPI2 DMA $50\,\text{MHz}$ (GPIO 9--13, BLK=3V3).
-    \item \textbf{GPS NEO-6M}: UART1 $9600\,\text{bps}$ (GPIO 17/18).
-    \item \textbf{IMU MPU-6050}: I2C $100\,\text{kHz}$ (GPIO 7/8) + phục hồi bus 9 xung SCL.
-    \item \textbf{Nút nhấn rời}: GPIO 14 (\texttt{INPUT\_PULLUP}).
+\begin{block}{Phân bổ bus \& ngoại vi (tránh GPIO 26--37)}
+\footnotesize
+\begin{itemize}\setlength{\itemsep}{3pt}
+    \item \textbf{ST7789 IPS} ($320\times 240$, \texttt{GMT020}): SPI2 DMA $50\,\text{MHz}$ (SCLK=13, MOSI=12, RST=11, DC=10, CS=9, BL=VCC).
+    \item \textbf{GPS NEO-6M}: UART1 $9600\,\text{bps}$ (RX=17, TX=18), đọc từng lô $64\,\text{bytes}$.
+    \item \textbf{IMU MPU-6050}: I2C $100\,\text{kHz}$ (SDA=8, SCL=7, \texttt{0x68/0x69}) + phục hồi bus 9 xung SCL kèm STOP.
+    \item \textbf{Nút nhấn rời}: GPIO 14 (\texttt{INPUT\_PULLUP}), chống dội $25\,\text{ms}$.
 \end{itemize}
 \end{block}
 \end{column}
 
 \begin{column}{0.48\textwidth}
 \begin{block}{Phân cấp 3 tầng bộ nhớ}
-\small
-\begin{itemize}\setlength{\itemsep}{4pt}
-    \item \textbf{Internal SRAM ($320\,\text{KB}$):} Dùng $21.2\%$ ($69.6\,\text{KB}$) cho stack RTOS \& phiên mbedTLS.
-    \item \textbf{Octal PSRAM ($8\,\text{MB}$):} $\approx 3.85\,\text{MB}$ cố định (\texttt{\_mapSprite} $400\times 400$, \texttt{\_frameSprite} $320\times 240$, LRU 24 tile $3\,\text{MB}$, Ping-Pong $256\,\text{KB}$) + buffer động media.
-    \item \textbf{Flash $16\,\text{MB}$:} \texttt{nvs} ($20\,\text{KB}$), \texttt{app0/app1} ($4.5\,\text{MB} \times 2$ OTA), LittleFS ($\approx 6.69\,\text{MB}$), \texttt{coredump} ($256\,\text{KB}$).
+\footnotesize
+\begin{itemize}\setlength{\itemsep}{3pt}
+    \item \textbf{Internal SRAM ($\approx 320\,\text{KB}$):} Dùng $21.2\%$ ($69.6\,\text{KB}$) cho stack RTOS \& phiên bắt tay mbedTLS.
+    \item \textbf{Octal PSRAM ($8\,\text{MB}$):} $\approx 3.85\,\text{MB}$ cố định (\texttt{\_mapSprite} $312.5\,\text{KB}$, \texttt{\_frameSprite} $150\,\text{KB}$, LRU 24 tile $3.0\,\text{MB}$, Ping-Pong $256\,\text{KB}$, \texttt{\_flashTileBuffer} $128\,\text{KB}$) + $\approx 4.15\,\text{MB}$ động (media, OSRM, upload).
+    \item \textbf{Flash $16\,\text{MB}$:} \texttt{nvs} ($20\,\text{KB}$), \texttt{otadata} ($8\,\text{KB}$), \texttt{app0/app1} ($4.5\,\text{MB}\times 2$), LittleFS ($\approx 6.69\,\text{MB}$), \texttt{coredump} ($256\,\text{KB}$).
 \end{itemize}
 \end{block}
 \end{column}

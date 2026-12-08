@@ -7,7 +7,7 @@
 \begin{column}{0.48\textwidth}
 \begin{alertblock}{Hạn chế khi gắn smartphone lên xe máy}
 \small
-\begin{itemize}\setlength{\itemsep}{4pt}
+\begin{itemize}\setlength{\itemsep}{3pt}
     \item Quá nhiệt, sụt pin nhanh dưới nắng nóng.
     \item Rung lắc gây hỏng chống rung quang học (OIS) camera.
     \item Khó thao tác cảm ứng khi đang lái xe.
@@ -17,11 +17,12 @@
 \end{column}
 
 \begin{column}{0.48\textwidth}
-\begin{block}{Công dụng cốt lõi của MotoMap S3}
-\small
-\begin{itemize}\setlength{\itemsep}{4pt}
-    \item \textbf{Dẫn đường Heading-Up:} Thu GPS NEO-6M (+ Assisted Origin), kết hợp Hotspot/Web Portal, định tuyến OSRM, xoay bản đồ full-screen ($20\,\text{FPS}$), cắt tuyến đã đi và hỗ trợ offline.
-    \item \textbf{Cứu hộ té ngã chủ động:} Giám sát IMU $50\,\text{Hz}$, đếm ngược SOS 30 s (tự hủy khi dựng xe $< 40^\circ$ trong $2\,\text{s}$ hoặc giữ nút $3\,\text{s}$) và gửi vị trí qua Zalo Bot.
+\begin{block}{Giải pháp MotoMap S3 (Mô hình CPS)}
+\footnotesize
+\begin{itemize}\setlength{\itemsep}{3pt}
+    \item \textbf{Dẫn đường Heading-Up:} Thu GPS NEO-6M (+ Assisted Origin), kết hợp Hotspot/Web Portal, định tuyến OSRM, xoay bản đồ trên ST7789 IPS ($320\times 240$, $20\,\text{FPS}$), đổi 3 mức zoom bằng nút nhấn vật lý \& hỗ trợ offline.
+    \item \textbf{Cứu hộ té ngã chủ động:} Giám sát IMU $50\,\text{Hz}$, đếm ngược SOS $30\,\text{s}$ (hủy khi dựng xe $< 40^\circ$ / giữ nút $3\,\text{s}$) và gửi vị trí qua Zalo Bot (Cloudflare Worker + Vercel Relay).
+    \item \textbf{Vòng lặp CPS \& Digital Shadow:} \textit{Sense $\rightarrow$ Estimate $\rightarrow$ Decide $\rightarrow$ Act}; Web Dashboard giám sát GPS, IMU, bộ nhớ \& OTA.
 \end{itemize}
 \end{block}
 \end{column}
@@ -33,24 +34,24 @@
 \frametitle{Đặc tả yêu cầu hệ thống}
 \begin{columns}[T]
 \begin{column}{0.48\textwidth}
-\begin{block}{Yêu cầu chức năng (Functional)}
-\small
-\begin{itemize}\setlength{\itemsep}{3pt}
-    \item Thu GPS NMEA (+ Assisted Origin), bám tuyến OSRM, tự chuyển bước ($\le 30\,\text{m}$) và reroute khi lệch ($> 60\,\text{m} \times 3$).
-    \item Bản đồ Heading-Up cắt đường đã đi, chuyển 3 mức zoom (Z17/Z16/Z15) bằng nút \texttt{GPIO 14}, tải map offline.
-    \item Phát hiện ngã ($> 45^\circ \ge 5\,\text{s}$), đếm ngược SOS 30 s, tự hủy khi dựng xe \& gửi Zalo SOS.
-    \item Web Portal AP+STA, QR động, phát media \& nạp Dual-Bank / Cloud HTTPS OTA.
+\begin{block}{Yêu cầu chức năng (FR-01 -- FR-05)}
+\footnotesize
+\begin{itemize}\setlength{\itemsep}{2.5pt}
+    \item \textbf{Định tuyến:} Thu GPS NMEA (+ Assisted Origin), bám tuyến OSRM, chuyển bước ($\le 30\,\text{m}$), báo đến đích ($\le 25\,\text{m}$) \& reroute ($> 60\,\text{m} \times 3$).
+    \item \textbf{Bản đồ:} Heading-Up cắt đường đã đi (\texttt{projectPointOntoSegment}), đổi 3 mức zoom (Z17/Z16/Z15) qua \texttt{GPIO 14}, tải map offline.
+    \item \textbf{An toàn SOS:} Phát hiện ngã ($> 45^\circ \ge 5\,\text{s}$), đếm ngược SOS $30\,\text{s}$, tự hủy khi dựng xe \& gửi Zalo Bot.
+    \item \textbf{Web \& Kết nối:} Web Portal AP+STA, công tắc gộp Fall \& Zalo (giữ IMU $50\,\text{Hz}$ nền), QR động ($150\times 150\,\text{px}$), media \& OTA.
 \end{itemize}
 \end{block}
 \end{column}
 
 \begin{column}{0.48\textwidth}
-\begin{block}{Yêu cầu phi chức năng (Non-Functional)}
-\small
+\begin{block}{Yêu cầu phi chức năng (NFR-01 -- NFR-03)}
+\footnotesize
 \begin{itemize}\setlength{\itemsep}{3pt}
-    \item \textbf{Thời gian thực:} Dựng bản đồ mượt tới $20\,\text{FPS}$ không giật hình; lấy mẫu IMU $50\,\text{Hz}$ (DLPF $20\,\text{Hz}$ chuẩn Nyquist).
-    \item \textbf{Chống báo giả:} Lọc bù $\alpha = 0.98$ triệt xung ổ gà; hysteresis $45^\circ/40^\circ$ + giữ $5\,\text{s}$ + hủy $2\,\text{s}$ / $3\,\text{s}$.
-    \item \textbf{Độ tin cậy:} Cô lập tác vụ mạng khỏi UI; Display Arbitration FSM; Watchdog $10\,\text{s}$; phục hồi bus I2C; Dual-Bank OTA + SHA-256 tự rollback.
+    \item \textbf{Thời gian thực:} Dựng bản đồ đạt tới $20\,\text{FPS}$ (chu kỳ $50\,\text{ms}$) không xé hình nhờ double-buffering PSRAM; lấy mẫu IMU $50\,\text{Hz}$ ($20\,\text{ms}$, DLPF $20\,\text{Hz}$ chuẩn Nyquist).
+    \item \textbf{Chống báo giả:} Lọc bù $\alpha = 0.98$ triệt xung ổ gà; hysteresis $45^\circ/40^\circ$ + giữ $5\,\text{s}$ + tự hủy $2\,\text{s}$ / nút $3\,\text{s}$.
+    \item \textbf{Độ tin cậy \& OTA:} Cô lập tác vụ mạng khỏi UI; Watchdog $10\,\text{s}$; phục hồi bus I2C; khôi phục tuyến khi reset lỗi nguồn/WDT; Dual-Bank OTA + SHA-256 \& \texttt{confirmOtaBootValid()} tự rollback.
 \end{itemize}
 \end{block}
 \end{column}
