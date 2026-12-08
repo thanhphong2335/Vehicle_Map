@@ -1,0 +1,115 @@
+\section{Triển khai, kiểm thử và đánh giá hệ thống}
+
+\subsection{Quy trình Cross-Development và kết quả kiểm thử Host SIL}
+
+Dự án triển khai quy trình phát triển chéo trên máy chủ Windows sử dụng trình biên dịch \texttt{xtensa-esp32s3} thông qua PlatformIO. Theo mô hình V-Model, toàn bộ lõi toán học trong \texttt{NavMath.cpp} được tách độc lập khỏi phần cứng Arduino để thực thi kiểm thử đơn vị mức phần mềm (\textit{Host Software-in-the-Loop -- SIL}) qua môi trường \texttt{[env:native]} (framework Unity). Kết quả thực thi trên mã nguồn nhánh \texttt{main} đạt \textbf{6/6 test cases PASS} (Bảng~\ref{tab:sil_results}).
+
+\begin{table}[H]
+\centering
+\caption{Kết quả kiểm thử đơn vị Host SIL (\texttt{pio test -e native})}
+\label{tab:sil_results}
+\small
+\renewcommand{\arraystretch}{1.18}
+\begin{tabularx}{\textwidth}{|L{4.8cm}|C{2.0cm}|Y|}
+\hline
+\textbf{Test Case (\texttt{test\_nav\_math.cpp})} & \textbf{Kết quả} & \textbf{Mục tiêu kiểm chứng} \\
+\hline
+\texttt{test\_shortest\_angle\_delta\_\allowbreak wraps\_correctly} & \textbf{PASSED} & Chuẩn hóa góc quay ngắn nhất qua biên $\pm 180^\circ$ ($350^\circ \rightarrow 10^\circ$, $10^\circ \rightarrow 350^\circ$). \\
+\hline
+\texttt{test\_bearing\_and\_\allowbreak distance\_reasonable} & \textbf{PASSED} & Độ chính xác khoảng cách Haversine và góc phương vị theo 4 hướng địa lý. \\
+\hline
+\texttt{test\_point\_to\_\allowbreak segment\_distance} & \textbf{PASSED} & Phép chiếu điểm lên đoạn thẳng mặt phẳng cục bộ (trên tuyến, lệch $\approx 111\,\text{m}$, và kiểm tra tỉ lệ \texttt{projectPointOntoSegment}: $0.0$, $0.25$, $1.0$). \\
+\hline
+\texttt{test\_decode\_polyline6\_\allowbreak valid\_and\_invalid} & \textbf{PASSED} & Giải mã Polyline6 hợp lệ và bắt lỗi chuỗi rỗng / thiếu điểm đầu vào. \\
+\hline
+\texttt{test\_complementary\_filter\_\allowbreak rejects\_short\_accel\_spike} & \textbf{PASSED} & Khả năng triệt xung gia tốc ngang $1g$ (ổ gà/phanh gấp): góc Roll lệch $< 2^\circ$ thay vì nhảy $45^\circ$. \\
+\hline
+\texttt{test\_fall\_detector\_fsm\_\allowbreak transition\_coverage} & \textbf{PASSED} & Bao phủ 100\% chuyển trạng thái của \texttt{FallDetectorFsm} (\texttt{Upright}, \texttt{Tilting}, \texttt{FallConfirmed}, \texttt{Dismissed}). \\
+\hline
+\end{tabularx}
+\end{table}
+
+\subsection{Thống kê mã nguồn và tài nguyên biên dịch}
+
+Quá trình biên dịch mục tiêu trên môi trường \texttt{[env:esp32s3\_n16r8]} cho thấy hệ thống tận dụng hiệu quả tài nguyên phần cứng và chừa biên bộ nhớ lớn cho vận hành đa nhiệm (Bảng~\ref{tab:build_metrics}).
+
+\begin{table}[H]
+\centering
+\caption{Thống kê quy mô mã nguồn và tài nguyên biên dịch}
+\label{tab:build_metrics}
+\small
+\renewcommand{\arraystretch}{1.18}
+\begin{tabularx}{\textwidth}{|L{4.5cm}|C{2.4cm}|Y|}
+\hline
+\textbf{Hạng mục đo đạc} & \textbf{Trạng thái / Giá trị} & \textbf{Chi tiết kỹ thuật thực tế} \\
+\hline
+Firmware C++17 (\texttt{main}) & \textbf{36 tệp} & \textbf{8.656 SLOC} ($9.709$ tổng dòng, gồm \texttt{CloudOtaManager}), không tính \texttt{display\_test.cpp}. \\
+\hline
+Web Portal SPA (\texttt{data/}) & \textbf{3 tệp} & \textbf{3.135 SLOC} ($3.421$ tổng dòng: \texttt{app.js}, \texttt{index.html}, \texttt{styles.css}); \texttt{env.js} được đồng bộ khi \texttt{buildfs}. \\
+\hline
+Cloud Relay \& Worker (\texttt{tools/}) & \textbf{2 tệp} & \textbf{762 SLOC} ($837$ tổng dòng) JavaScript thuần (0 dependency runtime). \\
+\hline
+Biên dịch firmware (\texttt{esp32s3\_n16r8}) & \textbf{SUCCESS} & Internal RAM: \textbf{21.2\%} ($69.572 / 327.680\,\text{bytes}$). Flash: \textbf{29.1\%} ($1.373.721 / 4.718.592\,\text{bytes}$). \\
+\hline
+Đóng gói LittleFS (\texttt{buildfs}) & \textbf{SUCCESS} & Tạo \texttt{littlefs.bin} chứa Web UI, \texttt{env.js}, \texttt{setup\_background.jpg}, \texttt{sos\_background.jpg}. \\
+\hline
+Host SIL Test (\texttt{pio test -e native}) & \textbf{6/6 PASSED} & Toàn bộ 6 ca kiểm thử \texttt{test\_nav\_math.cpp} đạt không lỗi. \\
+\hline
+\end{tabularx}
+\end{table}
+
+\subsection{Minh họa hoạt động thực tế ngoài đường}
+
+Các hình chụp thực nghiệm dưới đây được trích xuất từ video chạy thử nghiệm thực tế trên xe máy ngoài đường (Hình~\ref{fig:demo_hw_lcd}) cùng ảnh hiển thị dẫn đường thẳng và màn hình cảnh báo SOS 30 giây (Hình~\ref{fig:demo_web_zalo}). Toàn bộ video chạy thử nghiệm thực tế và trình diễn các tính năng của hệ thống được lưu trữ tại thư mục Google Drive: \url{https://drive.google.com/drive/folders/136rgTQ45igfJ_oRA0-h1K9n1_kXmsaV9?usp=sharing}.
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[t]{0.48\textwidth}
+    \centering
+    \demoimagebox{picture/demo_hardware.jpg}{Thiết bị MotoMap S3 trên đường}{Thiết bị MotoMap S3 hoạt động trên xe máy ngoài đường (1.0 km, 27 km/h, Z17 Gan)}
+    \caption{Thiết bị MotoMap S3 hoạt động trên xe máy ngoài đường (1.0 km, 27 km/h, Z17 Gan)}
+\end{subfigure}
+\hfill
+\begin{subfigure}[t]{0.48\textwidth}
+    \centering
+    \demoimagebox{picture/demo_lcd_map.jpg}{Bản đồ Heading-Up góc rẽ}{Màn hình ST7789 hiển thị Heading-Up vào cua và cắt đường đã đi qua}
+    \caption{Bản đồ Heading-Up vào cua và cắt đường đã đi qua (1.8 km, ETA 3 min, 27 km/h, Z17 Gan)}
+\end{subfigure}
+\caption{Minh họa thiết bị phần cứng và dẫn đường Heading-Up thực địa từ \texttt{DEMO\_2}}
+\label{fig:demo_hw_lcd}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[t]{0.48\textwidth}
+    \centering
+    \demoimagebox{picture/demo_lcd_straight.jpg}{Bản đồ dẫn đường thẳng}{Màn hình ST7789 hiển thị dẫn đường thẳng qua KTX Khu A ĐHQG}
+    \caption{Hiển thị dẫn đường thẳng qua KTX Khu A ĐHQG (1.5 km, ETA 2 min, 36 km/h, Z17 Gan)}
+\end{subfigure}
+\hfill
+\begin{subfigure}[t]{0.48\textwidth}
+    \centering
+    \demoimagebox{picture/demo_arrived.jpg}{Màn hình hoàn tất hành trình}{Màn hình trạng thái Arrived khi đến đích trên thiết bị thực tế}
+    \caption{Màn hình hoàn tất hành trình (\texttt{Arrived}) trên thiết bị thực tế}
+\end{subfigure}
+\caption{Minh họa dẫn đường thực địa trên đường thẳng và màn hình kết thúc hành trình}
+\label{fig:demo_web_zalo}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.46\textwidth,height=4.2cm,keepaspectratio]{picture/demo_sos_bg.jpg}
+\caption{Giao diện đếm ngược SOS 30 giây trên nền \texttt{sos\_background.jpg} (tái dựng theo \texttt{showSosCountdown()})}
+\label{fig:demo_sos_screen}
+\end{figure}
+
+\subsection{Đánh giá tổng thể, hạn chế hiện tại và hướng phát triển}
+
+Dự án \textbf{MotoMap S3} đã hiện thực hóa đầy đủ các yêu cầu đề ra theo tiêu chuẩn học phần Hệ thống Nhúng (CO3053): vòng khép kín CPS có \textit{digital shadow}, kiến trúc đa nhân FreeRTOS cô lập tài nguyên, giải pháp chống đảo ngược ưu tiên, máy trạng thái mở rộng có hysteresis, và quy trình kiểm thử V-Model kết hợp dual-bank OTA.
+
+Tuy nhiên, qua quá trình rà soát thực tế trên hệ thống, nhóm ghi nhận 3 hạn chế kỹ thuật cần tiếp tục hoàn thiện ở giai đoạn sau:
+\begin{enumerate}
+    \item \textbf{Độ ổn định dài hạn của tile Server bản đồ:} Trong quá trình triển khai, nhà cung cấp CARTO (\texttt{basemaps.cartocdn.com}) thay đổi chính sách bắt buộc API key và trả về ảnh watermark \textit{``API KEY REQUIRED''}. Nhóm đã chuyển sang Google Maps Road Tiles (\texttt{mt0..3.google.com}) để vận hành ngay không cần key; tuy nhiên đây là endpoint không chính thức và không có SLA cam kết, nên ở bản sản phẩm thương mại cần chuyển sang dịch vụ có key chính thức (như Mapbox Raster Tiles hoặc CARTO có API key).
+    \item \textbf{Tăng cường bảo mật (Security Hardening):} Giao diện Web OTA (\texttt{/api/ota/update}) và \texttt{ArduinoOTA} hiện chưa yêu cầu mã PIN/token xác thực; SoftAP \texttt{MotoMap-ESP32} đang để mở không mật khẩu; và ảnh LittleFS mặc định chưa nhúng chứng chỉ Root CA (\texttt{/certs/gateway\_ca.pem}) nên \texttt{AlertManager} đang chạy nhánh fallback \texttt{setInsecure()}.
+    \item \textbf{Kiểm thử HIL thực địa:} Bổ sung đo đạc thực nghiệm \textit{Worst-Case Execution Time (WCET)}, độ trễ jitter của \texttt{ImuTask} ($50\,\text{Hz}$) và mức tiêu thụ năng lượng khi vận hành thực tế trên xe máy ngoài đường.
+\end{enumerate}

@@ -1,0 +1,66 @@
+\section{Kết quả, demo và hướng phát triển}
+
+%---------------------------------------------------------
+\begin{frame}
+\frametitle{Demo thực tế ngoài đường -- Dẫn đường Heading-Up}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\centering
+\includegraphics[width=\textwidth,height=4.9cm,keepaspectratio]{images/demo_hardware.jpg}\\[4pt]
+{\footnotesize\textit{Thiết bị MotoMap S3 thực tế trên đường (\texttt{1.0 km | 27 km/h | Z17 Gan})}}
+\end{column}
+\begin{column}{0.48\textwidth}
+\centering
+\includegraphics[width=\textwidth,height=4.9cm,keepaspectratio]{images/demo_lcd_map.jpg}\\[4pt]
+{\footnotesize\textit{Bản đồ Heading-Up vào cua \& cắt đường đã đi (\texttt{1.8 km | 27 km/h | Z17 Gan})}}
+\end{column}
+\end{columns}
+\end{frame}
+
+%---------------------------------------------------------
+\begin{frame}
+\frametitle{Demo thực tế -- Đường thẳng KTX \& Hoàn tất hành trình}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\centering
+\includegraphics[width=\textwidth,height=4.65cm,keepaspectratio]{images/demo_lcd_straight.jpg}\\[3pt]
+{\footnotesize\textit{Dẫn đường thẳng qua KTX Khu A ĐHQG (\texttt{1.5 km | 36 km/h | Z17 Gan})}}
+\end{column}
+\begin{column}{0.48\textwidth}
+\centering
+\includegraphics[width=\textwidth,height=4.65cm,keepaspectratio]{images/demo_arrived.jpg}\\[3pt]
+{\footnotesize\textit{Màn hình hoàn tất hành trình (\texttt{MOTOMAP S3 / Arrived})}}
+\end{column}
+\end{columns}
+\vspace{0.18cm}
+\centering
+{\scriptsize\textbf{Video Demo (Google Drive):} \url{https://drive.google.com/drive/folders/136rgTQ45igfJ_oRA0-h1K9n1_kXmsaV9?usp=sharing}}
+\end{frame}
+
+%---------------------------------------------------------
+\begin{frame}
+\frametitle{Kết quả kiểm thử, biên dịch và hướng phát triển}
+\begin{table}
+\centering
+\scriptsize
+\begin{tabular}{lc>{\raggedright\arraybackslash}p{7.1cm}}
+\toprule
+\textbf{Hạng mục} & \textbf{Kết quả} & \textbf{Số liệu thực tế (\texttt{main})} \\
+\midrule
+Host SIL (\texttt{pio test -e native}) & \textbf{6/6 PASS} & Wrap-around, Haversine, \texttt{projectPointOntoSegment}, Polyline6, lọc bù, \texttt{FallDetectorFsm} (4.46 s). \\
+Build (\texttt{esp32s3\_n16r8}) & \textbf{SUCCESS} & Internal RAM \textbf{21.2\%} ($69.6/327.7\,\text{KB}$), Flash \textbf{29.1\%} ($1.37/4.72\,\text{MB}$). \\
+LittleFS (\texttt{buildfs}) & \textbf{SUCCESS} & Đóng gói Web Portal SPA, \texttt{env.js} và ảnh nền Idle/SOS. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\vspace{0.1cm}
+\begin{block}{Hướng phát triển tiếp theo}
+\small
+\begin{itemize}\setlength{\itemsep}{2pt}
+    \item Chuyển Google Tiles (\texttt{mt*.google.com}, không SLA) sang API có key chính thức (Mapbox/CARTO).
+    \item Nạp chứng chỉ Root CA (\texttt{/certs/gateway\_ca.pem}) và bổ sung xác thực token cho OTA.
+    \item Đo đạc WCET/jitter thực địa (HIL) và mức tiêu thụ năng lượng trên mạch thực tế.
+\end{itemize}
+\end{block}
+\end{frame}

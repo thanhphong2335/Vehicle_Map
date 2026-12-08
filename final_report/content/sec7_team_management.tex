@@ -1,0 +1,166 @@
+\section{Quản lý nhóm, phân công nhiệm vụ và nhật ký họp}
+
+\providecommand{\meetingbox}[7]{%
+\par\vspace{0.18cm}\noindent
+\begin{minipage}{\textwidth}
+{\color{bkblue}\textbf{#1}}\\[-1pt]
+{\footnotesize\color{black!70}#2}\par\vspace{3pt}
+\noindent
+\footnotesize
+\renewcommand{\arraystretch}{1.12}
+\begin{tabularx}{\textwidth}{|L{3.3cm}|Y|}
+\hline
+\textbf{Thành phần tham dự} & #3 \\
+\hline
+\textbf{Chủ trì / Thư ký} & #4 \\
+\hline
+\textbf{Mục tiêu buổi họp} & #5 \\
+\hline
+\textbf{Nội dung thảo luận \& Quyết nghị} & #6 \\
+\hline
+\textbf{Phân công tiếp theo} & #7 \\
+\hline
+\end{tabularx}
+\end{minipage}\par\vspace{0.12cm}
+}
+
+\subsection{Bảng phân công chi tiết theo hạng mục công việc (WBS) và tiến độ}
+
+\begin{table}[H]
+\centering
+\caption{Phân công chi tiết theo hạng mục công việc (WBS)}
+\label{tab:wbs_assignment}
+\scriptsize
+\renewcommand{\arraystretch}{1.12}
+\begin{tabularx}{\textwidth}{|C{1.2cm}|L{3.3cm}|Y|L{3.3cm}|C{1.85cm}|}
+\hline
+\textbf{Mã CV} & \textbf{Hạng mục} & \textbf{Mô tả công việc cụ thể} & \textbf{Phụ trách} & \textbf{Trạng thái} \\
+\hline
+\texttt{WP-01} & Thiết kế Phần cứng \& Vỏ 3D & Đấu nối ESP32-S3 N16R8, ST7789 (SPI2), GPS NEO-6M (UART1), MPU-6050 (I2C), nút nhấn \texttt{GPIO 14}; in 3D vỏ chống rung và cấp nguồn trên xe. & Lê Thanh Phong (Chính), Nguyễn Hoàng Minh Phú & \textbf{Hoàn thành} \\
+\hline
+\texttt{WP-02} & Kiến trúc RTOS \& Display Arbitration & Cô lập Core 0/1 (\texttt{loopTask} + 6 task nền Core 0), WDT 10 s và FSM phân quyền hiển thị \texttt{OTA > SOS > Nav > Idle/Media}. & Nguyễn Hoàng Minh Phú (Chính), Hà Trọng Sơn & \textbf{Hoàn thành} \\
+\hline
+\texttt{WP-03} & Navigation UI, Cắt tuyến \& Web Portal & Giải mã NMEA/OSRM Polyline6, render PSRAM 20 FPS, \texttt{projectPointOntoSegment()}, Assisted Origin, Web Portal SPA \& Media. & Nguyễn Hoàng Minh Phú (Chính), Tào Nguyễn Tâm Phúc & \textbf{Hoàn thành} \\
+\hline
+\texttt{WP-04} & Bản đồ Offline 3 tầng & Thiết kế bộ nhớ cache LRU 24 tile PSRAM, lưu trữ bền vững trên LittleFS (\texttt{/tiles/z\_x\_y.png}) và worker tải trước \texttt{map\_tile}. & Tào Nguyễn Tâm Phúc (Chính), Nguyễn Hoàng Minh Phú & \textbf{Hoàn thành} \\
+\hline
+\texttt{WP-05} & Cảm biến IMU \& Cảnh báo SOS Zalo & Đọc MPU-6050 $50\,\text{Hz}$ + DLPF $20\,\text{Hz}$, phục hồi I2C 9 xung, \texttt{ComplementaryAngleFilter}, \texttt{FallDetectorFsm}, tự hủy và Cloudflare/Vercel Zalo Relay. & Hà Trọng Sơn (Chính), Nguyễn Hoàng Minh Phú & \textbf{Hoàn thành} \\
+\hline
+\texttt{WP-06} & Concurrency/WDT \& Quản lý Repo & Chuẩn hóa \texttt{SyncGuards} (\texttt{FsLock}, \texttt{NetTlsGate} priority inheritance, \texttt{OtaGuard}, \texttt{UiActionQueue}), bảo vệ WDT và chuẩn hóa GitHub Repo. & Hà Trọng Sơn (Chính), Tào Nguyễn Tâm Phúc & \textbf{Hoàn thành} \\
+\hline
+\texttt{WP-07} & Dual-Bank OTA \& Cloud HTTPS OTA & Triển khai Web OTA, ArduinoOTA (\texttt{confirmOtaBootValid()}), phân vùng dual-bank \texttt{app0/app1} và \texttt{CloudOtaManager} kiểm tra SHA-256. & Tào Nguyễn Tâm Phúc (Chính), Hà Trọng Sơn & \textbf{Hoàn thành} \\
+\hline
+\texttt{WP-08} & Kiểm thử, Demo Thực địa \& Tài liệu & Unit test Unity (\texttt{6/6 PASS}), quay video thực địa \texttt{DEMO\_1}/\texttt{DEMO\_2}, tổng hợp Báo cáo kỹ thuật, Slide thuyết trình và Poster A0. & Lê Thanh Phong (Chính) \& Cả nhóm & \textbf{Hoàn thành} \\
+\hline
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Tiến độ thực hiện dự án theo từng giai đoạn (HK261)}
+\label{tab:stage_progress}
+\small
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{|C{2.7cm}|L{4.2cm}|Y|C{2.1cm}|}
+\hline
+\textbf{Giai đoạn} & \textbf{Cột mốc chính} & \textbf{Sản phẩm đầu ra} & \textbf{Đạt chuẩn} \\
+\hline
+15/09 -- 20/10/2026 & Khởi tạo \& Chốt phần cứng N16R8 & Sơ đồ nguyên lý, mô hình phần cứng, kiến trúc FreeRTOS và cache bản đồ offline 3 tầng. & \textbf{100\%} \\
+\hline
+21/10 -- 06/11/2026 & Tích hợp IMU, Zalo SOS \& Web/OTA & Hoàn chỉnh đọc MPU-6050, \texttt{FallDetectorFsm}, Cloudflare Worker, Vercel Relay và Web/ArduinoOTA. & \textbf{100\%} \\
+\hline
+07/11 -- 30/11/2026 & Tối ưu Concurrency \& Test thực địa & Xử lý \texttt{SyncGuards}/WDT, cắt tuyến \texttt{projectPointOntoSegment()}, chạy thử và ghi hình thực địa. & \textbf{100\%} \\
+\hline
+01/12 -- 08/12/2026 & Display FSM, Cloud OTA \& Nghiệm thu & Hợp nhất nhánh \texttt{main}, hoàn thiện Báo cáo kỹ thuật (kèm Biên bản họp \& Phân công), Slide thuyết trình và Poster A0. & \textbf{100\%} \\
+\hline
+\end{tabularx}
+\end{table}
+
+\noindent\textit{Xác nhận của Nhóm trưởng (Lê Thanh Phong -- 2312618): Toàn bộ thành viên đã hoàn thành đúng tiến độ và đóng góp đồng đều vào kết quả chung của dự án.}
+
+\clearpage
+\subsection{Biên bản họp nhóm (Group Meeting Minutes)}
+
+\meetingbox{Buổi họp 01 -- Thành lập nhóm \& Chốt đề tài MotoMap}{15/09/2026 (19:30 -- 21:00) | Google Meet / P.401B4}
+{Hà Trọng Sơn (2312958), Tào Nguyễn Tâm Phúc (2312716), Lê Thanh Phong (2312618), Nguyễn Hoàng Minh Phú (2312655) -- Đủ 4/4 thành viên.}
+{Chủ trì: Lê Thanh Phong \quad|\quad Thư ký: Lê Thanh Phong}
+{Thành lập nhóm dự án CO3053, thống nhất đề tài, mục tiêu CPS và phân công phụ trách chính.}
+{%
+\begin{itemize}[nosep]
+    \item Thống nhất tên nhóm: \textbf{Nhóm 8 -- MotoMap S3} và vai trò: Sơn (IMU/SOS, Concurrency, Repo), Phúc (Bản đồ Offline, Cloud OTA), Phong (Phần cứng, Demo \& Tài liệu), Phú (Kiến trúc RTOS, Navigation UI).
+    \item Phân tích nhược điểm gắn smartphone lên xe máy và thống nhất xây dựng thiết bị dẫn đường chuyên dụng dùng ESP32-S3, GPS NEO-6M, màn hình IPS ST7789 kết hợp Hotspot/Web Portal từ điện thoại.
+    \item Khởi tạo repository GitHub \texttt{thanhphong2335/Vehicle\_Map}.
+\end{itemize}%
+}{Phong tổng hợp đặc tả và phần cứng; Phú khảo sát FreeRTOS/LovyanGFX; Phúc nghiên cứu tile offline; Sơn chuẩn bị cảm biến MPU-6050 và cấu trúc repo.}
+
+\meetingbox{Buổi họp 02 -- Chốt phần cứng ESP32-S3 N16R8 \& Bản đồ Offline}{20/10/2026 (20:00 -- 21:30) | Thảo luận trực tuyến (Discord)}
+{Đủ 4/4 thành viên: Sơn, Phúc, Phong, Phú.}
+{Chủ trì: Lê Thanh Phong \quad|\quad Thư ký: Lê Thanh Phong}
+{Nâng cấp vi điều khiển lên N16R8 ($16\,\text{MB}$ Flash, $8\,\text{MB}$ Octal PSRAM) và chốt kiến trúc 3 tầng nhớ.}
+{%
+\begin{itemize}[nosep]
+    \item Thông qua cấu hình phần cứng chính thức \textbf{ESP32-S3 DevKitC-1 N16R8}; quy hoạch tránh hoàn toàn GPIO 26--37 dành cho Octal Flash/PSRAM.
+    \item Triển khai cấu trúc phân vùng \texttt{partitions\_16mb.csv} với hai bank OTA ($4.5\,\text{MB} \times 2$) và LittleFS $\approx 6.69\,\text{MB}$.
+    \item Thống nhất kiến trúc RTOS Dual-Core, pipeline \textit{Heading-Up} trong PSRAM (\texttt{\_mapSprite} $400\times 400$, \texttt{\_frameSprite} $320\times 240$) và bộ nhớ cache bản đồ offline 3 tầng.
+\end{itemize}%
+}{Phúc triển khai cache bản đồ offline 3 tầng; Phong đấu nối hoàn chỉnh module GPS NEO-6M + ST7789 và vỏ 3D; Phú dựng khung RTOS + Navigation UI; Sơn tích hợp cảm biến IMU.}
+
+\meetingbox{Buổi họp 03 -- Tích hợp IMU MPU-6050, Fall FSM \& Navigation Web UI}{01/11/2026 (19:30 -- 21:15) | Thảo luận tại Thư viện BK}
+{Đủ 4/4 thành viên: Sơn, Phúc, Phong, Phú.}
+{Chủ trì: Nguyễn Hoàng Minh Phú \quad|\quad Thư ký: Lê Thanh Phong}
+{Tích hợp phát hiện té ngã $50\,\text{Hz}$, giao diện Navigation Web Portal và đồng bộ luồng cảm biến.}
+{%
+\begin{itemize}[nosep]
+    \item Sơn thống nhất thuật toán lọc bù ($\alpha = 0.98$, DLPF $20\,\text{Hz}$) và \texttt{FallDetectorFsm} ngưỡng hysteresis $45^\circ/40^\circ$, thời gian giữ $5\,\text{s}$ để chống báo giả khi ôm cua.
+    \item Phú hoàn thiện Navigation UI, tìm kiếm địa chỉ đa API (Mapbox, LocationIQ, OSM Nominatim) kèm chuẩn hóa tiếng Việt trong \texttt{app.js}.
+    \item Bổ sung unit test Host SIL (\texttt{env:native}) cho \texttt{NavMath}.
+\end{itemize}%
+}{Phú hoàn thiện các luồng tác vụ RTOS; Sơn triển khai đường ống gửi tin nhắn Zalo SOS; Phúc chuẩn bị module Cloud OTA.}
+
+\meetingbox{Buổi họp 04 -- Hoàn thiện Cloud Zalo SOS \& Dual-Bank OTA}{06/11/2026 (20:00 -- 21:30) | Google Meet}
+{Đủ 4/4 thành viên: Sơn, Phúc, Phong, Phú.}
+{Chủ trì: Hà Trọng Sơn \quad|\quad Thư ký: Lê Thanh Phong}
+{Xử lý lỗi chặn Zalo Webhook 403 trên Cloudflare và tích hợp cơ chế nạp OTA không dây.}
+{%
+\begin{itemize}[nosep]
+    \item Sơn thông qua kiến trúc 2 tầng Vercel Webhook Relay $\rightarrow$ Cloudflare Worker + KV (\texttt{PHONE\_KV}) để vượt lỗi WAF 403 đối với \texttt{User-Agent: Java/*}.
+    \item Phúc triển khai cập nhật Dual-Bank OTA (Web OTA + ArduinoOTA) có \texttt{confirmOtaBootValid()} tự rollback.
+    \item Phú triển khai Captive Portal DNS, màn hình chờ QR động khi có Wi-Fi, giao diện Sidebar thu gọn + Developer Mode.
+\end{itemize}%
+}{Phong hoàn thiện vỏ 3D, đóng gói mạch và kịch bản test ngoài trời; Sơn và Phú kiểm tra độ ổn định đa nhân.}
+
+\meetingbox{Buổi họp 05 -- Rà soát Concurrency, WDT \& Cắt đường đã đi}{28/11/2026 -- 30/11/2026 | Làm việc nhóm chuyên sâu}
+{Đủ 4/4 thành viên: Sơn, Phúc, Phong, Phú.}
+{Chủ trì: Hà Trọng Sơn \quad|\quad Thư ký: Lê Thanh Phong}
+{Khắc phục lỗi Watchdog Reset, race condition LittleFS và hoàn thiện cắt đường đã đi trên màn hình dẫn đường.}
+{%
+\begin{itemize}[nosep]
+    \item Sơn hoàn thiện \texttt{SyncGuards} (\texttt{FsLock}, \texttt{NetTlsGate} priority inheritance, \texttt{OtaGuard}, \texttt{UiActionQueue}) cô lập tuyệt đối Core 0 và Core 1, xử lý tách TCP khỏi \texttt{FsLock} và an toàn WDT.
+    \item Gỡ bỏ tính năng LED RGB WS2812 để tập trung độ tin cậy dẫn đường/SOS; ghép công tắc Web Zalo điều khiển cả phát hiện té ngã.
+    \item Phú hoàn thiện \texttt{projectPointOntoSegment()} cắt đoạn đường đã đi tại hình chiếu vuông góc của xe và giữ \texttt{\_nearestRouteIndex} tiến tới đơn điệu.
+\end{itemize}%
+}{Phong tổ chức chạy thử thực tế ngoài đường tại Làng ĐHQG và quay video demo đầy đủ hành trình.}
+
+\meetingbox{Buổi họp 06 -- Đánh giá Demo Thực địa \& Tích hợp Display FSM / Cloud OTA}{01/12/2026 -- 04/12/2026 | Thực địa \& Google Meet}
+{Đủ 4/4 thành viên: Sơn, Phúc, Phong, Phú.}
+{Chủ trì: Lê Thanh Phong \quad|\quad Thư ký: Lê Thanh Phong}
+{Đánh giá video chạy thử nghiệm ngoài đường và tích hợp hoàn chỉnh các module cuối.}
+{%
+\begin{itemize}[nosep]
+    \item Phong đánh giá kết quả chạy thử nghiệm \texttt{DEMO\_1} và \texttt{DEMO\_2}: bản đồ Heading-Up xoay mượt, tốc độ/cự ly chính xác, màn hình sáng rõ ngoài trời.
+    \item Phú xử lý hiện tượng bản đồ vẽ đè lên màn hình SOS bằng \textbf{Display Arbitration FSM} (\texttt{OTA > SOS > Navigation > Idle/Media}) và bổ sung \textbf{Assisted Origin}.
+    \item Sơn bổ sung tự hủy SOS khi dựng thẳng xe ($<40^\circ$ trong $2\,\text{s}$), lược bỏ Blackbox; Phúc hoàn thiện Cloud HTTPS OTA (\texttt{CloudOtaManager}) kiểm tra SHA-256 trên nhánh \texttt{fix/race-condition}.
+\end{itemize}%
+}{Sơn chuẩn hóa mã nguồn đẩy ra \texttt{main}; Phong biên tập Báo cáo tổng kết, Slide thuyết trình và Poster A0.}
+
+\meetingbox{Buổi họp 07 -- Hợp nhất \texttt{main}, Chuẩn hóa Repo \& Nghiệm thu Hồ sơ}{07/12/2026 -- 08/12/2026 (20:00 -- 22:30) | Google Meet}
+{Đủ 4/4 thành viên: Sơn, Phúc, Phong, Phú.}
+{Chủ trì: Nguyễn Hoàng Minh Phú \quad|\quad Thư ký: Lê Thanh Phong}
+{Hợp nhất phiên bản hoàn chỉnh nhất ra nhánh \texttt{main} và nghiệm thu bộ hồ sơ chuẩn báo cáo kỹ thuật CO3053.}
+{%
+\begin{itemize}[nosep]
+    \item Sơn chuẩn hóa \texttt{.gitignore} (gỡ \texttt{.vscode/}), ẩn biến môi trường cho \texttt{wrangler.toml}/\texttt{webhook.js} theo chuẩn open-source, gộp nhánh \texttt{fix/race-condition} ra thư mục gốc \texttt{main}.
+    \item Phong cập nhật loạt ảnh demo mới từ \texttt{DEMO\_2} và chuẩn hóa lại Báo cáo kỹ thuật (tách riêng Bảng phân công nhiệm vụ, link GitHub/Drive và Trang bìa chuẩn), Slide và Poster A0.
+    \item Cả nhóm nghiệm thu đủ 5 tệp nộp bài: \texttt{Final\_Report\_MotoMapS3.pdf}, \texttt{Presentation\_MotoMapS3.pdf}, \texttt{Poster\_A0\_MotoMapS3.pptx/.png} và \texttt{Source\_Code\_MotoMapS3.zip}.
+\end{itemize}%
+}{Nộp trọn bộ hồ sơ và chuẩn bị buổi bảo vệ / trình bày trước giảng viên.}

@@ -1,0 +1,145 @@
+\section{Các tính năng cốt lõi}
+
+%---------------------------------------------------------
+\begin{frame}
+\frametitle{Lưu đồ hoạt động tổng thể hệ thống MotoMap}
+\centering
+\resizebox{0.93\textwidth}{!}{%
+\begin{tikzpicture}[
+    >=Stealth,
+    font=\footnotesize,
+    proc/.style={draw=BKTemplate, thick, rounded corners=5pt, fill=blue!5, align=center, text width=3.45cm, minimum height=1.25cm},
+    alert/.style={draw=BKRed, very thick, rounded corners=5pt, fill=red!6, align=center, text width=3.45cm, minimum height=1.25cm},
+    dec/.style={diamond, draw=BKWarn, thick, fill=orange!6, align=center, aspect=2.1, inner sep=1pt, text width=1.9cm},
+    arr/.style={->, thick, draw=black!80, rounded corners=3pt}
+]
+    \node[proc] (boot) {\textbf{Khởi động hệ thống}\\NVS, LittleFS, PSRAM,\\GPS, IMU, ST7789};
+    \node[proc, right=0.8cm of boot] (net) {\textbf{Kết nối \& Web Portal}\\SoftAP + Captive DNS,\\Wi-Fi STA / SNTP};
+    \node[proc, right=0.8cm of net] (rtos) {\textbf{Vòng lặp đa nhiệm}\\FreeRTOS Dual-Core\\(chạy song song)};
+
+    \node[proc, below=1.0cm of net, xshift=-0.15cm] (c1) {\textbf{Core 1: Hiển thị \& UI}\\Dẫn đường Heading-Up\\20 FPS / Media / OTA};
+    \node[proc, below=1.0cm of rtos, xshift=0.4cm] (c0) {\textbf{Core 0: An toàn \& Mạng}\\Đọc IMU 50 Hz, Route,\\Tile \& Cloud OTA};
+
+    \node[dec, below=0.9cm of c0] (fallq) {Có tín hiệu\\té ngã?};
+    \node[alert, left=2.0cm of fallq] (sos) {\textbf{Khóa Core 1 \& SOS 30 s}\\Màn hình đỏ đếm ngược\\Hết 30 s $\rightarrow$ Gửi Zalo};
+
+    \draw[arr] (boot) -- (net);
+    \draw[arr] (net) -- (rtos);
+    \draw[arr] (rtos.south) -- ++(0,-0.45) -| (c1.north);
+    \draw[arr] (rtos.south) -- ++(0,-0.45) -| (c0.north);
+
+    \draw[arr] (c0.south) -- (fallq.north);
+    \draw[arr] (fallq.west) -- node[above=2pt, font=\scriptsize] {Có (khóa LCD)} (sos.east);
+    \draw[arr] (sos.north) -- node[left=2pt, font=\scriptsize] {Hủy / báo giả} (c1.south);
+
+    % Loopback channels cleanly separated on right of Core 0
+    \draw[arr] (fallq.east) -- ++(1.0,0) |- ([yshift=-6pt]c0.east) node[pos=0.25, right=2pt, font=\scriptsize, align=left] {Không\\(check 50 Hz)};
+    \draw[arr] (sos.south) -- ++(0,-0.55) -| ([xshift=2.6cm]fallq.east) |- ([yshift=10pt]c0.east);
+    \node[below=0.58cm of fallq, xshift=-1.6cm, font=\scriptsize] {Quay lại check liên tục (sau khi gửi / mở khóa 5 s)};
+\end{tikzpicture}
+}
+\end{frame}
+
+%---------------------------------------------------------
+\begin{frame}
+\frametitle{Tính năng 1: Dẫn đường Heading-Up 20 FPS và zoom động}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{Pipeline đồ họa PSRAM full-screen}
+\small
+\begin{itemize}\setlength{\itemsep}{3pt}
+    \item \textbf{OSRM + \texttt{NavMath}:} Giải mã Polyline6, chiếu đoạn (\texttt{projectPointOntoSegment()}) cắt đường đã đi, Assisted Origin, tự chuyển bước ($\le 30\,\text{m}$) và reroute ($> 60\,\text{m}$, 3 lần).
+    \item \textbf{Double-buffering:} Ghép 9 ô bản đồ lên \texttt{\_mapSprite} ($400\times 400$), xoay mượt góc xe vào \texttt{\_frameSprite} ($320\times 240$), đẩy 1 burst DMA SPI2.
+    \item \textbf{Full-Screen + Zoom:} Thanh đáy 20 px; nhấn nút \texttt{GPIO 14} đổi zoom Z17 Gan / Z16 Vua / Z15 Xa.
+\end{itemize}
+\end{block}
+\end{column}
+
+\begin{column}{0.48\textwidth}
+\begin{block}{Cache 3 tầng \& chống mất sóng}
+\small
+\begin{itemize}\setlength{\itemsep}{4pt}
+    \item \textbf{Tầng 1 (PSRAM):} Cache LRU 24 tile RGB565 ($3.0\,\text{MB}$), luôn bảo vệ các tile đang hiển thị.
+    \item \textbf{Tầng 2 (LittleFS):} Lưu PNG offline (\texttt{/tiles/z\_x\_y.png}) giúp đi qua vùng mất 4G.
+    \item \textbf{Tầng 3 (Core 0 \texttt{map\_tile}):} Pre-fetch tối đa $1.000$ điểm polyline phía trước từ Google Maps (\texttt{mt0..3.google.com}) vào Ping-Pong buffer $2\times 128\,\text{KB}$.
+\end{itemize}
+\end{block}
+\end{column}
+\end{columns}
+\end{frame}
+
+%---------------------------------------------------------
+\begin{frame}
+\frametitle{Tính năng 2: Phát hiện té ngã và cảnh báo SOS 30 s}
+\centering
+\resizebox{0.86\textwidth}{!}{%
+\begin{tikzpicture}[
+    font=\small,
+    >=Stealth,
+    state/.style={draw=BKTemplate, thick, rounded corners=7pt, fill=blue!5, align=center, minimum width=3.1cm, text width=2.9cm, minimum height=1.65cm},
+    alert/.style={draw=BKRed, very thick, rounded corners=7pt, fill=red!6, align=center, minimum width=3.2cm, text width=3.0cm, minimum height=1.65cm},
+    dis/.style={draw=BKAccent, thick, rounded corners=7pt, fill=teal!5, align=center, minimum width=3.0cm, text width=2.8cm, minimum height=1.45cm},
+    arrow/.style={->, thick, draw=black!80, rounded corners=4pt}
+]
+    \node[state] (up) {\textbf{Upright}\\Xe bình thường\\(IMU 50 Hz, lọc bù)};
+    \node[state, right=1.8cm of up] (tilt) {\textbf{Tilting}\\Đang nghiêng\\($> 45^\circ$, đếm $\ge 5\,\text{s}$)};
+    \node[alert, right=1.8cm of tilt] (fall) {\textbf{FallConfirmed}\\Đếm ngược SOS 30 s\\Hết 30 s: gửi Zalo};
+    \node[dis, below=1.15cm of tilt] (dismiss) {\textbf{Dismissed}\\Đã hủy báo giả\\(giữ GPIO14 $\ge 3\,\text{s}$)};
+
+    \draw[arrow] (up.12) -- node[above=2pt] {$\theta > 45^\circ$} (tilt.168);
+    \draw[arrow] (tilt.192) -- node[below=2pt] {$\theta \le 40^\circ$} (up.348);
+    \draw[arrow] (tilt.east) -- node[above=2pt] {giữ $\ge 5\,\text{s}$} (fall.west);
+    \draw[arrow] (fall.north) to[bend right=18] node[above=3pt] {Dựng xe $\theta \le 40^\circ$ ($\ge 2\,\text{s}$)} (up.north);
+    \draw[arrow] (fall.south) |- node[pos=0.25, right=3pt] {Hủy SOS / Web} (dismiss.east);
+    \draw[arrow] (dismiss.west) -| node[pos=0.75, left=3pt] {$\theta \le 40^\circ$ ($\ge 2\,\text{s}$)} (up.south);
+\end{tikzpicture}
+}
+
+\vspace{0.15cm}
+\small
+\begin{itemize}\setlength{\itemsep}{2pt}
+    \item Vùng trễ hysteresis ($45^\circ/40^\circ$) + giữ $5\,\text{s}$ tránh báo giả khi ôm cua; tự hủy nếu dựng thẳng xe lại trước $30\,\text{s}$.
+    \item Hết $30\,\text{s}$: gửi Zalo SOS, khóa màn hình \texttt{SOS DA GUI} (giữ $5\,\text{s}$ / Web Clear); công tắc Fall \& Zalo đồng bộ trên Web.
+\end{itemize}
+\end{frame}
+
+%---------------------------------------------------------
+\begin{frame}
+\frametitle{Tính năng 3: Web Portal, Cloud Relay và Dual-Bank / Cloud OTA}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{Web Portal cục bộ (\texttt{LittleFS})}
+\small
+\begin{itemize}\setlength{\itemsep}{3pt}
+    \item \textbf{Kết nối tức thì:} SoftAP mở \texttt{MotoMap-ESP32} + Captive DNS + QR động khi có Wi-Fi STA.
+    \item \textbf{Tìm kiếm đa API \& Assisted Origin:} Gộp Mapbox + LocationIQ + OSM, bỏ dấu tiếng Việt, khử trùng lặp $< 35\,\text{m}$, dựng trước tuyến từ điện thoại.
+    \item \textbf{Tiện ích:} Tải map offline dọc tuyến, xử lý ảnh/video HTML5 Canvas và quản lý Wi-Fi.
+\end{itemize}
+\end{block}
+\end{column}
+
+\begin{column}{0.48\textwidth}
+\begin{block}{Cloud Zalo SOS \& OTA an toàn}
+\small
+\begin{itemize}\setlength{\itemsep}{3pt}
+    \item \textbf{Vượt WAF Zalo 403:} Zalo Webhook (UA: Java) $\rightarrow$ \textbf{Vercel Relay} (đổi Browser UA) $\rightarrow$ \textbf{Cloudflare Worker + KV} (ánh xạ \texttt{DK <SĐT>}) $\rightarrow$ Zalo Bot.
+    \item \textbf{Dual-Bank \& Cloud HTTPS OTA:} Hỗ trợ Web OTA (\texttt{firmware.bin} \& \texttt{littlefs.bin}), ArduinoOTA và \textbf{CloudOtaTask} (tải OTA khi tốc độ $< 2\,\text{km/h}$, kiểm tra SHA-256); tự rollback qua \texttt{confirmOtaBootValid()}.
+\end{itemize}
+\end{block}
+\end{column}
+\end{columns}
+\end{frame}
+
+%---------------------------------------------------------
+\begin{frame}
+\frametitle{Tính năng 4: Phát media và animation (\texttt{MediaManager})}
+\vspace{0.25cm}
+\begin{block}{Phát media \& animation trên màn hình TFT}
+\small
+\begin{itemize}\setlength{\itemsep}{5pt}
+    \item \textbf{Đa nguồn hiển thị:} Ảnh tĩnh (\texttt{/saved\_image.jpg}), live stream JPEG (\texttt{/media/frame}) và animation (tối đa $250\,\text{frames} @ 30\,\text{FPS}$ preload PSRAM).
+    \item \textbf{Tiền xử lý trên web:} HTML5 Canvas cắt, xoay, tăng nét (\textit{sharpen}), chỉnh tông TFT và tách frame video ($\le 40\,\text{KB/frame}$).
+    \item \textbf{Ưu tiên phân quyền:} Kiểm soát bởi Display Arbitration FSM (\texttt{OTA > SOS > Nav > Idle/Media}), tự động nhường màn hình khi dẫn đường hoặc có SOS.
+\end{itemize}
+\end{block}
+\end{frame}

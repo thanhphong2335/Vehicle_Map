@@ -1,0 +1,101 @@
+\section{Web Portal cục bộ, kiến trúc Cloud Zalo SOS và cập nhật dual-bank OTA}
+
+\subsection{Kết nối Wi-Fi kép (\texttt{WIFI\_AP\_STA}), Captive Portal và Dynamic QR Code}
+
+\texttt{ConnectionManager} chạy trên \texttt{WebOtaTask} (Core 0, Priority 2) duy trì song song hai giao diện mạng:
+\begin{itemize}
+    \item \textbf{SoftAP mở (\texttt{MotoMap-ESP32}):} Phát mạng Wi-Fi không mật khẩu (\texttt{kApPassword = ""}) tại địa chỉ \texttt{192.168.4.1}, kết hợp \textbf{Captive Portal DNS} (cổng 53) chuyển hướng mọi truy vấn tên miền từ iOS/Android/Windows về trang cấu hình ngay khi kết nối.
+    \item \textbf{Station (STA) tới hotspot 4G:} Tự động kết nối lại theo backoff $5\,\text{s} \rightarrow 15\,\text{s} \rightarrow 30\,\text{s}$, đồng bộ thời gian thực qua SNTP (UTC+7) và quảng bá tên miền cục bộ \texttt{http://motomap.local/} qua mDNS. Khi có kết nối Station và không trong phiên dẫn đường, màn hình chờ tự động hiển thị mã \textbf{QR Code} phóng to ($150\times 150\,\text{px}$) kèm trạng thái Wi-Fi ở góc trên bên phải để người dùng quét mở Web Portal tức thì.
+\end{itemize}
+
+\subsection{Embedded Web Portal SPA (\texttt{data/})}
+
+Giao diện Web ($3.135$ SLOC thuần HTML5/CSS3/Vanilla JS) được phục vụ trực tiếp từ phân vùng LittleFS, hoạt động không phụ thuộc ứng dụng di động cài ngoài:
+\begin{itemize}
+    \item \textbf{Tìm kiếm địa chỉ đa API \& Assisted Origin:} Dùng \texttt{Promise.allSettled} truy vấn đồng thời \textbf{Mapbox Search/Geocoding v5}, \textbf{LocationIQ} và \textbf{OSM Nominatim}; áp dụng chuẩn hóa bỏ dấu tiếng Việt, lọc từ khóa hành chính, khử trùng lặp $< 35\,\text{m}$ và hỗ trợ chọn điểm xuất phát từ điện thoại (\textit{Assisted Origin}) để dựng trước tuyến khi GPS chưa fix.
+    \item \textbf{Công tắc gộp Cảnh báo té ngã \& Zalo SOS:} Một công tắc duy nhất ở tab Cài đặt điều khiển đồng thời cả cảnh báo té ngã trên LCD lẫn gửi tin nhắn Zalo; khi tắt, cảm biến IMU vẫn lấy mẫu $50\,\text{Hz}$ ở chế độ nền cho Developer Mode.
+    \item \textbf{Tải bản đồ offline theo lộ trình:} Lấy polyline từ OSRM, tính danh sách ô bản đồ zoom 16 dọc tuyến (tối đa $300$ tiles từ Google Maps), tải trên trình duyệt và đẩy thẳng vào \texttt{POST /api/map/tile} để ESP32 lưu trữ tại \texttt{/tiles/}.
+    \item \textbf{Trình xử lý media trên trình duyệt:} Dùng HTML5 \texttt{<canvas>} cắt, xoay, tăng nét (\textit{sharpen}), chỉnh tông màu cho màn TFT và tách frame video ($\le 40\,\text{KB}$/frame, tối đa $250$ frames @ $30\,\text{FPS}$).
+\end{itemize}
+
+\subsection{Kiến trúc serverless Cloud SOS (vượt chặn WAF Zalo)}
+
+Khi gửi cảnh báo tai nạn tới người thân qua nền tảng Zalo Bot Platform, phát sinh hai bài toán kỹ thuật: (1) cần bảo mật Zalo Bot Token khỏi mã nguồn ESP32, và (2) máy chủ Zalo Webhook gửi yêu cầu với header \texttt{User-Agent: Java/<version>} bị tường lửa WAF của Cloudflare Edge (\texttt{*.workers.dev}) chặn bằng lỗi \textbf{HTTP 403}, khiến người thân không thể tự nhắn tin đăng ký nhận SOS.
+
+Hệ thống giải quyết triệt để bằng kiến trúc serverless 2 tầng (Hình~\ref{fig:cloud_sos}):
+\begin{enumerate}
+    \item \textbf{Vercel serverless Relay (\texttt{api/webhook.js}):} Tiếp nhận webhook từ Zalo (không bị chặn \texttt{Java} UA), gắn \texttt{User-Agent} trình duyệt chuẩn và chuyển tiếp về Cloudflare Worker.
+    \item \textbf{Cloudflare Worker + Cloudflare KV (\texttt{src/index.js}):}
+    \begin{itemize}
+        \item \textit{Đăng ký người nhận (Hybrid Auto-Resolver):} Người thân nhắn \texttt{DK <SĐT>} tới Zalo Bot; Worker chuẩn hóa số điện thoại Việt Nam (\texttt{+84}/\texttt{84}/\texttt{0...}) và lưu ánh xạ hai chiều \texttt{Phone $\leftrightarrow$ ChatID} vào \texttt{PHONE\_KV}.
+        \item \textit{Gửi cảnh báo eCall/CAD:} Nhận JSON từ \texttt{AlertWorker} (xác thực \texttt{Authorization: Bearer}), tự phân giải danh sách SĐT sang \texttt{ChatID} và định dạng tin nhắn tiếng Việt sạch gồm thời gian, tọa độ, vận tốc, hướng di chuyển và liên kết Google Maps.
+    \end{itemize}
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[
+    font=\footnotesize,
+    >=Stealth,
+    nodebox/.style={draw=bkblue, thick, rounded corners=4pt, fill=blue!4, align=center, minimum height=1.1cm, text width=3.1cm},
+    cloudbox/.style={draw=bkaccent, thick, rounded corners=4pt, fill=teal!6, align=center, minimum height=1.1cm, text width=3.3cm},
+    zalobox/.style={draw=bkwarn, thick, rounded corners=4pt, fill=orange!6, align=center, minimum height=1.1cm, text width=3.1cm},
+    arr/.style={->, thick, draw=black!80}
+]
+    \node[nodebox] (esp) {\textbf{ESP32-S3 AlertWorker}\\HTTPS POST JSON\\(Bearer Token)};
+    \node[cloudbox, right=1.3cm of esp] (cf) {\textbf{Cloudflare Worker + KV}\\Hybrid Phone$\leftrightarrow$ChatID\\Format tin nhắn eCall};
+    \node[zalobox, right=1.3cm of cf] (zalo) {\textbf{Zalo Bot Platform}\\Gửi tin nhắn SOS\\tới Zalo Người thân};
+    \node[cloudbox, below=1.3cm of cf] (vercel) {\textbf{Vercel Webhook Relay}\\Nhận \texttt{UA: Java/*}\\Đổi sang Browser UA};
+    \node[zalobox, right=1.3cm of vercel] (user) {\textbf{Người thân trên Zalo}\\Nhắn \texttt{DK <SĐT>}\\để liên kết};
+
+    \draw[arr] (esp.east) -- (cf.west);
+    \draw[arr] (cf.east) -- (zalo.west);
+    \draw[arr] (user.north) -- node[right=2pt, font=\scriptsize] {Webhook} (zalo.south);
+    \draw[arr] (zalo.south west) |- node[pos=0.75, below=2pt, font=\scriptsize] {HTTP POST (Java UA)} (vercel.east);
+    \draw[arr] (vercel.north) -- node[left=2pt, font=\scriptsize] {Forward (Tránh 403)} (cf.south);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Kiến trúc serverless Cloud SOS vượt chặn WAF và tự động ánh xạ SĐT}
+\label{fig:cloud_sos}
+\end{figure}
+
+\subsection{Cơ chế cập nhật dual-bank OTA (Web / LAN / Cloud HTTPS) chống brick}
+
+Thiết bị hỗ trợ đầy đủ 3 kênh cập nhật an toàn trên cấu trúc 2 bank phân vùng (\texttt{app0}/\texttt{app1}):
+\begin{itemize}
+    \item \textbf{Web OTA \& ArduinoOTA cục bộ:} Nạp trực tiếp qua trình duyệt (\texttt{POST /api/ota/update}) hoặc mạng LAN (cổng $3232$) cho cả \texttt{firmware.bin} (\texttt{U\_FLASH}) lẫn \texttt{littlefs.bin} (\texttt{U\_SPIFFS}). Khi nạp filesystem, \texttt{OtaGuard::setActive(true)} tạm dừng các luồng nền và unmount LittleFS an toàn trước khi ghi.
+    \item \textbf{Cloud HTTPS OTA (\texttt{CloudOtaManager}):} Kiểm tra tệp \texttt{manifest.json} và tải stream firmware/LittleFS qua HTTPS từ \textbf{GitHub Releases} hoặc \textbf{Cloudflare Worker + R2} (đóng gói tự động qua \texttt{tools/publish\_ota\_github.ps1} và \texttt{tools/publish\_ota.ps1}). Hệ thống đối chiếu hàm băm \textbf{SHA-256} (\texttt{mbedtls/md.h}) trên từng chunk $4\,\text{KB}$ và chỉ cho phép cài đặt khi xe ở trạng thái \texttt{RouteState::Idle}, tốc độ $\le 2.0\,\text{km/h}$ và không có cảnh báo SOS.
+    \item \textbf{Tự động Rollback chống brick:} Sau khi khởi động vào phân vùng mới, \texttt{confirmOtaBootValid()} kiểm tra cờ \texttt{ESP\_OTA\_IMG\_PENDING\_VERIFY} và gọi \texttt{esp\_ota\_mark\_app\_valid\_cancel\_rollback()}; nếu firmware mới treo trước điểm xác nhận, bootloader tự động quay về bank ổn định trước đó.
+\end{itemize}
+
+Cấu hình triển khai Cloudflare Worker (\texttt{PHONE\_KV}) và Vercel Relay (\texttt{CLOUDFLARE\_WORKER\_URL}) được tách qua biến môi trường để đảm bảo chuẩn mã nguồn mở không lộ thông tin cá nhân.
+
+\subsection{Tổng hợp các nhóm REST API endpoints}
+
+Hệ thống phục vụ \textbf{32+ REST API endpoints} trên cổng 80 (Bảng~\ref{tab:rest_apis}).
+
+\begin{table}[H]
+\centering
+\caption{Danh mục các nhóm REST API trên WebServer ESP32-S3 (\texttt{ConnectionManager})}
+\label{tab:rest_apis}
+\small
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{|L{3.2cm}|L{5.8cm}|Y|}
+\hline
+\textbf{Nhóm chức năng} & \textbf{Endpoints chính} & \textbf{Vai trò} \\
+\hline
+\textbf{Trạng thái \& Wi-Fi} & \texttt{GET /api/status}, \texttt{GET /api/config}, \texttt{POST /api/config/wifi} & Đọc telemetry tổng hợp (GPS, route, heap, LittleFS), lưu SSID/password hotspot. \\
+\hline
+\textbf{Dẫn đường} & \texttt{POST /api/destination}, \texttt{POST /api/navigation/stop}, \texttt{POST /api/navigation/reroute} & Đặt điểm đến (kèm Assisted Origin), dừng dẫn đường, tính lại tuyến OSRM. \\
+\hline
+\textbf{IMU \& SOS} & \texttt{GET /api/imu}, \texttt{POST /api/imu/clear-alert}, \texttt{GET/POST /api/alert-config}, \texttt{POST /api/alert-test} & Giám sát góc nghiêng, hủy SOS, bật/tắt cảnh báo \& thử nghiệm Zalo gateway. \\
+\hline
+\textbf{Bản đồ Offline} & \texttt{GET /api/map/offline/stats}, \texttt{DELETE /api/map/offline}, \texttt{POST /api/map/tile} & Thống kê, xóa đồng bộ cache Flash+PSRAM, nạp tile PNG đã kiểm tra chữ ký. \\
+\hline
+\textbf{Media \& Local OTA} & \texttt{POST /media/frame}, \texttt{/api/media/*}, \texttt{GET /api/ota/info}, \texttt{POST /api/ota/update} & Stream JPEG, quản lý ảnh/animation, xem thông số \& nạp Web OTA. \\
+\hline
+\textbf{Cloud HTTPS OTA} & \texttt{GET/POST /api/ota/cloud/config}, \texttt{GET /api/ota/cloud/status}, \texttt{POST /api/ota/cloud/check}, \texttt{/install} & Cấu hình manifest URL, kiểm tra phiên bản mới, tải và cài đặt OTA qua Internet. \\
+\hline
+\end{tabularx}
+\end{table}

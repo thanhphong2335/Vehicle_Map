@@ -1,0 +1,58 @@
+\section{Tổng quan và yêu cầu hệ thống}
+
+%---------------------------------------------------------
+\begin{frame}
+\frametitle{Đặt vấn đề và công dụng MotoMap S3}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{alertblock}{Hạn chế khi gắn smartphone lên xe máy}
+\small
+\begin{itemize}\setlength{\itemsep}{4pt}
+    \item Quá nhiệt, sụt pin nhanh dưới nắng nóng.
+    \item Rung lắc gây hỏng chống rung quang học (OIS) camera.
+    \item Khó thao tác cảm ứng khi đang lái xe.
+    \item Không có cảnh báo cứu hộ tự động khi tai nạn trên đường vắng.
+\end{itemize}
+\end{alertblock}
+\end{column}
+
+\begin{column}{0.48\textwidth}
+\begin{block}{Công dụng cốt lõi của MotoMap S3}
+\small
+\begin{itemize}\setlength{\itemsep}{4pt}
+    \item \textbf{Dẫn đường Heading-Up:} Thu GPS NEO-6M (+ Assisted Origin), kết hợp Hotspot/Web Portal, định tuyến OSRM, xoay bản đồ full-screen ($20\,\text{FPS}$), cắt tuyến đã đi và hỗ trợ offline.
+    \item \textbf{Cứu hộ té ngã chủ động:} Giám sát IMU $50\,\text{Hz}$, đếm ngược SOS 30 s (tự hủy khi dựng xe $< 40^\circ$ trong $2\,\text{s}$ hoặc giữ nút $3\,\text{s}$) và gửi vị trí qua Zalo Bot.
+\end{itemize}
+\end{block}
+\end{column}
+\end{columns}
+\end{frame}
+
+%---------------------------------------------------------
+\begin{frame}
+\frametitle{Đặc tả yêu cầu hệ thống}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{Yêu cầu chức năng (Functional)}
+\small
+\begin{itemize}\setlength{\itemsep}{3pt}
+    \item Thu GPS NMEA (+ Assisted Origin), bám tuyến OSRM, tự chuyển bước ($\le 30\,\text{m}$) và reroute khi lệch ($> 60\,\text{m} \times 3$).
+    \item Bản đồ Heading-Up cắt đường đã đi, chuyển 3 mức zoom (Z17/Z16/Z15) bằng nút \texttt{GPIO 14}, tải map offline.
+    \item Phát hiện ngã ($> 45^\circ \ge 5\,\text{s}$), đếm ngược SOS 30 s, tự hủy khi dựng xe \& gửi Zalo SOS.
+    \item Web Portal AP+STA, QR động, phát media \& nạp Dual-Bank / Cloud HTTPS OTA.
+\end{itemize}
+\end{block}
+\end{column}
+
+\begin{column}{0.48\textwidth}
+\begin{block}{Yêu cầu phi chức năng (Non-Functional)}
+\small
+\begin{itemize}\setlength{\itemsep}{3pt}
+    \item \textbf{Thời gian thực:} Dựng bản đồ mượt tới $20\,\text{FPS}$ không giật hình; lấy mẫu IMU $50\,\text{Hz}$ (DLPF $20\,\text{Hz}$ chuẩn Nyquist).
+    \item \textbf{Chống báo giả:} Lọc bù $\alpha = 0.98$ triệt xung ổ gà; hysteresis $45^\circ/40^\circ$ + giữ $5\,\text{s}$ + hủy $2\,\text{s}$ / $3\,\text{s}$.
+    \item \textbf{Độ tin cậy:} Cô lập tác vụ mạng khỏi UI; Display Arbitration FSM; Watchdog $10\,\text{s}$; phục hồi bus I2C; Dual-Bank OTA + SHA-256 tự rollback.
+\end{itemize}
+\end{block}
+\end{column}
+\end{columns}
+\end{frame}

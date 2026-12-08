@@ -1,0 +1,126 @@
+\documentclass[aspectratio=169]{beamer}
+\usetheme{Madrid}
+\usefonttheme{structurebold}
+\usefonttheme[onlymath]{serif}
+
+% ---------- Vietnamese-safe setup for pdfLaTeX ----------
+\usepackage[utf8]{inputenc}
+\usepackage[T5]{fontenc}
+\usepackage[vietnamese]{babel}
+
+% ---------- Core packages only ----------
+\usepackage{amsmath,amsfonts,mathtools}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows, arrows.meta, positioning, calc, fit}
+\usepackage{multicol}
+\usepackage{xurl}
+
+\definecolor{BKTemplate}{rgb}{0.11765, 0.30588, 0.47451}
+\definecolor{BKAccent}{RGB}{15, 118, 110}
+\definecolor{BKRed}{RGB}{185, 28, 28}
+\definecolor{BKWarn}{RGB}{180, 83, 9}
+\usecolortheme[named=BKTemplate]{structure}
+\setbeamercolor{title}{fg=BKTemplate,bg=}
+\setbeamertemplate{caption}[numbered]
+\setbeamertemplate{navigation symbols}{}
+
+\title[MotoMap S3]{%
+MotoMap S3: Hệ thống Dẫn đường Xe máy \& Cảnh báo Té ngã trên ESP32-S3 N16R8
+}
+
+\subtitle{Kiến trúc FreeRTOS Đa nhân, Bản đồ Heading-Up \& Cứu hộ SOS}
+
+\author[MotoMap S3]{GVHD: TS. Nguyễn Hoà Hưng}
+
+\institute[HCMUT]{%
+Trường Đại học Bách khoa -- ĐHQG-HCM\\
+Khoa Khoa học và Kỹ thuật Máy tính
+}
+
+\date[HK261 - 2026]{Tháng 12 năm 2026}
+
+\AtBeginSection[]
+{
+  \begin{frame}
+    \frametitle{Nội dung trình bày}
+    \tableofcontents[currentsection]
+  \end{frame}
+}
+
+\begin{document}
+
+% ---------- Title page background ----------
+\setbeamertemplate{background canvas}{%
+  \IfFileExists{images/FrontBackground.pdf}{%
+    \includegraphics[width=\paperwidth,height=\paperheight]{images/FrontBackground.pdf}%
+  }{}
+}
+
+\begin{frame}[plain]
+\centering
+\vspace*{1.65cm}
+{\color{BKTemplate}\large\textbf{BÁO CÁO BÀI TẬP LỚN HỆ THỐNG NHÚNG (CO3053)}}\\[0.25cm]
+{\color{BKTemplate}\Large\textbf{MotoMap S3: Hệ thống Dẫn đường Xe máy\\\& Cảnh báo Té ngã trên ESP32-S3 N16R8}}\\[0.2cm]
+{\color{BKTemplate!85!black}\normalsize\textbf{Kiến trúc FreeRTOS Đa nhân, Bản đồ Heading-Up \& Cứu hộ SOS}}\\[0.55cm]
+{\normalsize GVHD: TS. Nguyễn Hoà Hưng}\\[0.35cm]
+{\small Trường Đại học Bách khoa -- ĐHQG-HCM\\Khoa Khoa học và Kỹ thuật Máy tính}\\[0.35cm]
+{\small Tháng 12 năm 2026}
+\vfill
+\end{frame}
+
+% ---------- Normal background ----------
+\setbeamertemplate{background canvas}{%
+  \IfFileExists{images/Background.pdf}{%
+    \includegraphics[width=\paperwidth,height=\paperheight]{images/Background.pdf}%
+  }{}
+}
+
+\begin{frame}
+\frametitle{Thành viên thực hiện}
+\vspace{0.15cm}
+\begin{center}
+\textit{Nhóm sinh viên thực hiện -- Nhóm 8 -- HK261}
+\end{center}
+
+\vspace{0.15cm}
+\begin{table}
+\centering
+\small
+\begin{tabular}{clp{1.8cm}cp{4.8cm}}
+\toprule
+\textbf{STT} & \textbf{Họ và tên} & \textbf{MSSV} & \textbf{Lớp} & \textbf{Phụ trách chính} \\
+\midrule
+1 & Hà Trọng Sơn & 2312958 & L02 & IMU/SOS, Concurrency, Repo \\
+2 & Tào Nguyễn Tâm Phúc & 2312716 & L02 & Bản đồ Offline, Cloud OTA \\
+3 & Lê Thanh Phong & 2312618 & L01 & Phần cứng, Demo \& Tài liệu \\
+4 & Nguyễn Hoàng Minh Phú & 2312655 & L01 & Kiến trúc RTOS, Navigation UI \\
+\bottomrule
+\end{tabular}
+\end{table}
+\end{frame}
+
+\begin{frame}
+\frametitle{Mục lục}
+\tableofcontents
+\end{frame}
+
+% ==================== SECTIONS ====================
+\input{Sections/1-Overview}
+\input{Sections/2-ArchitectureHardware}
+\input{Sections/3-CoreFeatures}
+\input{Sections/4-ResultsDemo}
+
+% ---------- Closing slide ----------
+\begin{frame}[plain]
+\centering
+\vspace*{2.6cm}
+{\Huge\textbf{-- KẾT THÚC --}}\\[0.5cm]
+{\Large\textit{Xin cảm ơn thầy và các bạn đã lắng nghe!}}
+\vfill
+\end{frame}
+
+\end{document}
